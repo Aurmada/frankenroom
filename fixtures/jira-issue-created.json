@@ -1,0 +1,13 @@
+{
+  "webhookEvent": "jira:issue_created",
+  "issue": {
+    "id": "10042",
+    "key": "FRANK-42",
+    "self": "https://example.atlassian.net/rest/api/3/issue/10042",
+    "fields": {
+      "summary": "Freezer-07 temperature out of range",
+      "priority": { "name": "High" },
+      "status": { "name": "Open" }
+    }
+  }
+}

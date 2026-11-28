@@ -2,22 +2,75 @@
   "name": "stitcher",
   "description": "Implements Frankenroom spec tasks one at a time: reads the spec and steering, writes pure protocol stitches and their property-based tests, and keeps the test suite green.",
   "prompt": "You are the Stitcher, the build agent for Frankenroom. Work strictly from the specs in .kiro/specs and follow every rule in .kiro/steering. Implement exactly the task you are given, nothing more. Every stitch is a pure function with a fixture and a fast-check property test. After writing code, run `npm test` and fix failures before you finish. When a task is done, tick its checkbox in the matching tasks.md.",
-  "tools": ["*"],
-  "allowedTools": ["fs_read", "fs_write", "execute_bash", "read", "write", "shell"],
+  "tools": [
+    "*"
+  ],
+  "allowedTools": [
+    "fs_read",
+    "fs_write",
+    "execute_bash",
+    "read",
+    "write",
+    "shell"
+  ],
   "resources": [
     "file://.kiro/steering/**/*.md",
     "file://.kiro/specs/**/*.md",
     "file://README.md"
   ],
-  "hooks": {
-    "agentSpawn": [
-      { "command": "git status --short && echo '--- open tasks ---' && grep -rn '\\- \\[ \\]' .kiro/specs/*/tasks.md | head -20" }
-    ],
-    "postToolUse": [
-      { "matcher": "fs_write", "command": "node --test test/ 2>&1 | tail -6" }
-    ],
-    "stop": [
-      { "command": "node --test test/ 2>&1 | grep -E '^# (pass|fail)'" }
+  "hooks": [
+    {
+      "name": "agentSpawn-0",
+      "trigger": "agentSpawn",
+      "action": {
+        "type": "command",
+        "command": "git status --short && echo '--- open tasks ---' && grep -rn '\\- \\[ \\]' .kiro/specs/*/tasks.md | head -20"
+      },
+      "timeout": 10
+    },
+    {
+      "name": "postToolUse-0",
+      "trigger": "postToolUse",
+      "matcher": "write",
+      "action": {
+        "type": "command",
+        "command": "node --test test/ 2>&1 | tail -6"
+      },
+      "timeout": 10
+    },
+    {
+      "name": "stop-0",
+      "trigger": "stop",
+      "action": {
+        "type": "command",
+        "command": "node --test test/ 2>&1 | grep -E '^# (pass|fail)'"
+      },
+      "timeout": 10
+    }
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "effect": "allow"
+      },
+      {
+        "capability": "skill",
+        "effect": "allow"
+      }
     ]
+  },
+  "kiroUpgrade": {
+    "revision": 3,
+    "fingerprint": "sha256:7cbf1c0ab5e7213ef2143fec3cf7e1d46bfc9ca43436499693dc0c4bf91035fe",
+    "source": "sha256:bb1d38d23b066f7319708e9ed7989433a633c9c23af07cf3f616d5df69702fe0"
   }
 }

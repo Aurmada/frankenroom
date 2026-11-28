@@ -1,0 +1,7 @@
+{
+  "number": "INC0010042",
+  "short_description": "Biobank freezer temperature alarm — freezer-07",
+  "priority": "1",
+  "state": "New",
+  "url": "https://example.service-now.com/incident.do?sys_id=abc123"
+}

@@ -1,14 +1,14 @@
 # Implementation plan: Frankenroom core
 
-- [ ] 1. Event model
-  - [ ] 1.1 `src/event.js`: SOURCES, KINDS, `StitchError`, `sanitize()`, `validate()`, `makeEvent()` _Req 1.1–1.4_
-  - [ ] 1.2 Property test: `sanitize(makeEvent(x))` always validates for arbitrary strings/objects _Req 1.3–1.4_
-- [ ] 2. SenML stitch
-  - [ ] 2.1 `src/stitches/senml.js` `parse(pack, {room})` with base-field resolution and record skipping _Req 2.1–2.3_
-  - [ ] 2.2 Fixture `fixtures/senml-freezer.json`; unit tests; property test: never throws non-StitchError on arbitrary JSON _Req 2_
-- [ ] 3. Ticket stitch
-  - [ ] 3.1 `src/stitches/tickets.js` detect + parse Jira, ServiceNow, PagerDuty v3 _Req 3.1–3.4_
-  - [ ] 3.2 Fixtures `fixtures/jira-issue-created.json`, `servicenow-incident.json`, `pagerduty-v3.json`; unit + property tests
+- [x] 1. Event model
+  - [x] 1.1 `src/event.js`: SOURCES, KINDS, `StitchError`, `sanitize()`, `validate()`, `makeEvent()` _Req 1.1–1.4_
+  - [x] 1.2 Property test: `sanitize(makeEvent(x))` always validates for arbitrary strings/objects _Req 1.3–1.4_
+- [x] 2. SenML stitch
+  - [x] 2.1 `src/stitches/senml.js` `parse(pack, {room})` with base-field resolution and record skipping _Req 2.1–2.3_
+  - [x] 2.2 Fixture `fixtures/senml-freezer.json`; unit tests; property test: never throws non-StitchError on arbitrary JSON _Req 2_
+- [x] 3. Ticket stitch
+  - [x] 3.1 `src/stitches/tickets.js` detect + parse Jira, ServiceNow, PagerDuty v3 _Req 3.1–3.4_
+  - [x] 3.2 Fixtures `fixtures/jira-issue-created.json`, `servicenow-incident.json`, `pagerduty-v3.json`; unit + property tests
 - [ ] 4. Simulator and rules
   - [ ] 4.1 `src/sim.js` `initial()`, `step()`, `applyCommand()`, `injectFault()`, `toSenML()` _Req 6_
   - [ ] 4.2 `src/rules.js` thresholds with hysteresis _Req 2.4_

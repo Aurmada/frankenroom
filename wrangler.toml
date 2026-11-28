@@ -1,0 +1,12 @@
+name = "frankenroom"
+pages_build_output_dir = "public"
+compatibility_date = "2026-10-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "frankenroom-db"
+database_id = "26a6c0ee-1b32-46b7-82b8-43009768c384"
+migrations_dir = "migrations"
+
+[ai]
+binding = "AI"

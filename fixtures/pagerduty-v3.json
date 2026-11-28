@@ -1,0 +1,15 @@
+{
+  "event": {
+    "id": "evt_01JF8ZQNP0A7T1BFREEZERX07",
+    "event_type": "incident.triggered",
+    "occurred_at": "2024-11-14T23:17:00.000Z",
+    "data": {
+      "id": "Q3V7FROST07",
+      "type": "incident",
+      "title": "Freezer-07 compressor overload alarm",
+      "status": "triggered",
+      "priority": { "name": "P1" },
+      "html_url": "https://example.pagerduty.com/incidents/Q3V7FROST07"
+    }
+  }
+}

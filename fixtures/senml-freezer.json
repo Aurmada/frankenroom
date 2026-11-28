@@ -1,0 +1,24 @@
+[
+  {
+    "bn": "urn:dev:freezer-07:",
+    "bt": 1700000000,
+    "bu": "Cel",
+    "n": "freezer.temp",
+    "v": -78.4
+  },
+  {
+    "n": "door.open",
+    "u": "1",
+    "v": 0
+  },
+  {
+    "n": "compressor.load",
+    "u": "1",
+    "v": 0.55
+  },
+  {
+    "n": "power.kw",
+    "u": "kW",
+    "v": 1.2
+  }
+]

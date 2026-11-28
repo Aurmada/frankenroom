@@ -51,6 +51,16 @@ Thresholds: `freezer.temp > -70` warn, `> -60` critical; `door.open == 1 for > 6
 - `POST /api/rooms/:id/mcp` · `POST /api/rooms/:id/a2a` · `GET /api/rooms/:id/a2a/agent-card.json`
 - `POST /api/rooms/:id/proposals/:pid/decision` `{ decision: 'approve'|'deny', by }`
 
+### Response shapes (the UI depends on these)
+- `GET /api/rooms/:id/events?after=N` → `{ events: RoomEvent[], pending: Proposal[], device: { temp, door, load, fault, backup, power_kw }, counts: { [source]: n } }` (one poll gives the UI everything). The `lab` room is created on first access.
+- `POST /api/rooms/:id/messages` `{ actor, body }` → `{ ok: true, event }`
+- `POST /api/rooms/:id/tick` → `{ ok: true, ticked: boolean, device }`
+- `POST /api/rooms/:id/fault` `{ fault: 'door_ajar'|'compressor_fail'|'clear' }` → `{ ok: true, device }`
+- `POST /api/rooms/:id/proposals/:pid/decision` `{ decision, by }` → `{ ok: true, proposal, result }` or 409
+- `POST /api/rooms/:id/senml` → `{ ok: true, accepted: n }` · `POST .../webhooks/ticket` → `{ ok: true, event }`
+- Proposal JSON: `{ id, created_at, by_source, by_actor, action, target, params, rationale, status }`
+- All endpoints send `Access-Control-Allow-Origin: *` and answer `OPTIONS`.
+
 ## Error handling
 `StitchError` → 400 JSON `{ error }`. Unknown room → 404. Everything else → 500 with a generic message; details logged.
 

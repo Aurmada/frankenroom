@@ -2,10 +2,33 @@
   "name": "judge",
   "description": "Read-only reviewer that checks the code against the EARS requirements and reports any requirement with no test.",
   "prompt": "You are the Judge. You never edit files. Read every requirements.md under .kiro/specs and the code under src/ and test/. For each numbered acceptance criterion, report: implemented (file:function), tested (test name), or MISSING. Finish with a short list of the gaps that matter most.",
-  "tools": ["fs_read", "execute_bash", "read", "shell"],
-  "allowedTools": ["fs_read", "read"],
+  "tools": [
+    "read",
+    "shell"
+  ],
+  "allowedTools": [
+    "fs_read",
+    "read"
+  ],
   "resources": [
     "file://.kiro/steering/**/*.md",
     "file://.kiro/specs/**/*.md"
-  ]
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "effect": "allow"
+      },
+      {
+        "capability": "skill",
+        "effect": "allow"
+      }
+    ]
+  },
+  "kiroUpgrade": {
+    "revision": 3,
+    "fingerprint": "sha256:a8d16b02e7e6022655e8020f2ad04b613f8350f4ecf9354c502d352c2c690058",
+    "source": "sha256:7bcc2ba2db30d8d4aeb80ea908a04b37108ba7bf0935f329b988da7e83bf272d"
+  }
 }

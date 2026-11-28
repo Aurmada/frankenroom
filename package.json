@@ -6,7 +6,7 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "test": "node --experimental-sqlite --no-warnings --test test/",
+    "test": "node --experimental-sqlite --no-warnings --test \"test/*.test.js\"",
     "dev": "wrangler pages dev --port 8788",
     "db:local": "wrangler d1 migrations apply frankenroom-db --local",
     "deploy": "wrangler d1 migrations apply frankenroom-db --remote && wrangler pages deploy public --project-name frankenroom --branch main"
