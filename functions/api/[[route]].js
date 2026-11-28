@@ -326,8 +326,8 @@ export async function onRequest(context) {
     const a2aCardMatch = path.match(/^\/api\/rooms\/([^/]+)\/a2a\/agent-card\.json$/);
     if (a2aCardMatch && method === 'GET') {
       const roomId = a2aCardMatch[1];
-      const roomUrl = `${url.origin}/api/rooms/${roomId}`;
-      const card = agentCard(roomUrl);
+      // The card's url must be the JSON-RPC endpoint itself.
+      const card = agentCard(`${url.origin}/api/rooms/${roomId}/a2a`);
       return json(card);
     }
 

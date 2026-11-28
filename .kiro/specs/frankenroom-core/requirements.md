@@ -39,13 +39,14 @@ Frankenroom stitches humans, AI agents (MCP, A2A), enterprise ticket webhooks an
 ## Requirement 5: A2A stitch
 **User story:** As a builder of A2A agents, I want to discover the room and message it, so that external agents can collaborate with it.
 
-1. The system SHALL serve an agent card at `/.well-known/agent-card.json` and per room at `/api/rooms/{id}/a2a/agent-card.json`.
+1. The system SHALL serve an agent card at `/.well-known/agent-card.json` and per room at `/api/rooms/{id}/a2a/agent-card.json`. The card's `url` field SHALL be the room's A2A JSON-RPC endpoint itself (`…/api/rooms/{id}/a2a`), never the REST base with an extra suffix.
 2. WHEN a JSON-RPC `message/send` arrives THEN the system SHALL post the text parts into the room as an `a2a` message and reply with a completed task containing a summary of the current room state.
 
 ## Requirement 6: Cold-room simulator
 **User story:** As a judge, I want the demo room to be alive with no hardware, so that I can test it instantly.
 
 1. The demo room SHALL simulate a −80 °C biobank freezer: `freezer.temp`, `door.open`, `compressor.load`, `power.kw`.
-2. WHEN a client ticks the room THEN the system SHALL advance the simulation and ingest the readings through the SenML stitch (the same path as a real device), at most once per 2 seconds per room.
-3. Operators SHALL be able to inject a fault (`door_ajar`, `compressor_fail`). WHEN an approved actuator command arrives THEN the simulation SHALL respond physically (temperature recovers).
-4. The simulation SHALL be deterministic for a given state and elapsed time.
+2. WHEN a client ticks the room THEN the system SHALL advance the simulation and ingest the readings through the SenML stitch (the same path as a real device), at most once per 2 seconds per room. The demo clock SHALL run at 12 simulated seconds per real second, and the device summary SHALL expose `time_scale` so the UI can show it.
+3. Operators SHALL be able to inject a fault (`door_ajar`, `compressor_fail`). WHEN an approved actuator command arrives THEN the simulation SHALL respond physically (temperature recovers). A `boost_compressor` command SHALL auto-off once the temperature recovers to within 2 °C of the setpoint and no fault is active.
+4. The simulation SHALL be deterministic for a given state and elapsed time. With door closed, no fault and normal load (0.55) the freezer SHALL hold equilibrium at the −80 °C setpoint; under `compressor_fail` (no backup) it SHALL warm at the 0.03 °C/s failure rate.
+5. The `door.open` anomaly SHALL fire only after the door has been open for at least 60 simulated seconds, and SHALL reset its timer when the door closes before that.

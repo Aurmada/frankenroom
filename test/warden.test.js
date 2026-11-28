@@ -14,6 +14,7 @@ import {
 } from '../src/warden.js';
 import {
   ensureRoom,
+  append,
   propose,
   decide,
   SCHEMA_SQL,
@@ -290,6 +291,75 @@ describe('buildContext', () => {
     const lines = buildContext(events, device);
     assert.ok(lines.some((l) => l.includes('[human/message]')));
     assert.ok(lines.some((l) => l.includes('[sensor/anomaly]')));
+  });
+});
+
+// ── C: additional think() / parseWardenJSON coverage ──────────────────────────
+
+describe('think — additional', () => {
+  test('model returning an object (Workers AI response_format style) is parsed correctly', async () => {
+    // Workers AI with response_format: json_object can return a pre-parsed object directly.
+    const events = [];
+    const device = { temp: -79, door: 1, load: 0.55, fault: null };
+    const model = async () => ({
+      say: 'Door is open.',
+      proposals: [{ action: 'close_door', target: 'freezer-07', params: {}, rationale: 'Door ajar' }],
+    });
+    const result = await think({ events, device, pendingActions: new Set(), model });
+    assert.equal(result.used, 'model', 'should use model when object parses correctly');
+    assert.equal(result.proposals.length, 1);
+    assert.equal(result.proposals[0].action, 'close_door');
+  });
+
+  test('parse failure falls back to playbook and records an error', async () => {
+    const events = [makeAnomalyEvent('freezer.temp', -65, 'warn')];
+    const device = { temp: -65, door: 0, load: 0.55, fault: null };
+    // Model returns something that is JSON but structurally invalid (no proposals array)
+    const model = async () => JSON.stringify({ notSay: 42, notProposals: 'nope' });
+    const result = await think({ events, device, pendingActions: new Set(), model });
+    // parseWardenJSON returns { say:'', proposals:[] } here — empty proposals triggers fallback
+    assert.equal(result.used, 'playbook', 'should fall back to playbook when model output has no valid proposals');
+    assert.equal(result.error, 'model output was not valid Warden JSON',
+      'parse failure should be recorded as an error');
+    // The fallback should still produce a boost proposal for the warm temp
+    assert.ok(result.proposals.some((p) => p.action === 'boost_compressor'),
+      'playbook should propose boost for warn temp');
+  });
+});
+
+// ── C: per-trigger debounce ────────────────────────────────────────────────────
+// Tests that a ticket event waking the warden within its own debounce window is
+// independent of the anomaly debounce window (each trigger kind has its own timer).
+
+describe('per-trigger debounce', () => {
+  test('ticket arriving 2 s after an anomaly still wakes Warden (independent timers)', async () => {
+    const db = makeDb();
+    await ensureRoom(db, 'lab');
+
+    const wardenCalls = [];
+    const fakeWarden = async (_db, roomId) => { wardenCalls.push({ roomId, t: Date.now() }); };
+
+    // Append an anomaly event — should wake warden (anomaly trigger)
+    await append(db, {
+      room: 'lab', source: 'sensor', kind: 'anomaly',
+      actor: 'sensor', body: 'freezer.temp warn',
+      data: { sensor: 'freezer.temp', value: -68, severity: 'warn' },
+    }, fakeWarden);
+
+    const afterAnomaly = wardenCalls.length;
+    assert.ok(afterAnomaly >= 1, 'Warden should wake on anomaly');
+
+    // Reset the anomaly debounce manually so only the ticket timer matters:
+    // We simulate a ticket 2 s later — the ticket debounce is fresh (never fired),
+    // so the Warden should fire again even though overall warden_at is recent.
+    await append(db, {
+      room: 'lab', source: 'ticket', kind: 'ticket',
+      actor: 'jira', body: 'Freezer alarm',
+      data: { system: 'jira', key: 'LAB-1', summary: 'freezer alarm', priority: 'P2', status: 'Open' },
+    }, fakeWarden);
+
+    assert.ok(wardenCalls.length > afterAnomaly,
+      `Warden should wake on ticket even after a recent anomaly wake (independent debounce). Calls: ${wardenCalls.length}`);
   });
 });
 

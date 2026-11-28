@@ -33,6 +33,8 @@ const state = {
   pollTimer:     null,
   tickTimer:     null,
   pollOk:        false,
+  /** Whether the user has scrolled away from the bottom of the timeline */
+  timelineScrolledUp: false,
   /** collapsed sensor group row in the timeline, updated in place */
   sensorGroupEl: null,
   sensorGroupData: {},
@@ -68,6 +70,17 @@ function boot() {
   el('btn-door-ajar').addEventListener('click', () => injectFault('door_ajar'));
   el('btn-comp-fail').addEventListener('click', () => injectFault('compressor_fail'));
   el('btn-clear-fault').addEventListener('click', () => injectFault('clear'));
+
+  // Track whether user has scrolled up in the timeline
+  el('timeline').addEventListener('scroll', onTimelineScroll, { passive: true });
+
+  // Jump back to the newest events
+  el('jump-to-latest').addEventListener('click', () => {
+    state.timelineScrolledUp = false;
+    const t = el('timeline');
+    t.scrollTop = t.scrollHeight;
+    el('jump-to-latest').hidden = true;
+  });
 
   // Wire up copy buttons
   document.querySelectorAll('.btn-copy').forEach(btn => {
@@ -179,6 +192,28 @@ async function injectFault(fault) {
   if (ok && data.device) updateDevice(data.device);
 }
 
+// ── Timeline auto-scroll ──────────────────────────────────────────────────────
+
+/**
+ * Track whether the user has scrolled away from the newest events.
+ * While at (or near) the bottom, new events auto-scroll into view;
+ * once the user scrolls up, auto-scroll pauses so they can read history.
+ */
+function onTimelineScroll() {
+  const t = el('timeline');
+  const nearBottom = t.scrollHeight - t.scrollTop - t.clientHeight < 48;
+  state.timelineScrolledUp = !nearBottom;
+  const jump = el('jump-to-latest');
+  if (jump) jump.hidden = !state.timelineScrolledUp;
+}
+
+/** Scroll the timeline to the newest event (used when the user is at the bottom). */
+function maybeScrollToLatest() {
+  if (state.timelineScrolledUp) return;
+  const t = el('timeline');
+  t.scrollTop = t.scrollHeight;
+}
+
 // ── Render events ─────────────────────────────────────────────────────────────
 
 /**
@@ -196,13 +231,14 @@ function renderEvent(ev) {
   // Group sensor signals in one updating row
   if (ev.source === 'sensor' && ev.kind === 'signal') {
     updateSensorGroup(ev, timeline);
+    maybeScrollToLatest();
     return;
   }
 
   // All other events get their own row
   const row = buildEventRow(ev);
   timeline.appendChild(row);
-  row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  maybeScrollToLatest();
 }
 
 function updateSensorGroup(ev, timeline) {
@@ -228,7 +264,6 @@ function updateSensorGroup(ev, timeline) {
       </div>`;
     timeline.appendChild(row);
     state.sensorGroupEl = row;
-    row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 
   // Update the timestamp
@@ -392,6 +427,12 @@ function updateDevice(device) {
     faultText.textContent = device.fault.replace(/_/g, ' ');
   } else {
     faultRow.hidden = true;
+  }
+
+  // Sim clock label
+  if (device.time_scale) {
+    const scaleEl = el('device-time-scale');
+    if (scaleEl) scaleEl.textContent = `sim clock ×${device.time_scale}`;
   }
 }
 

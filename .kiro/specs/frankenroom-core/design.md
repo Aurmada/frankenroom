@@ -33,14 +33,16 @@
 Stitches throw `StitchError(message, status=400)` on bad input.
 
 ## Simulator (`sim.js`)
-State `{ temp, door, load, fault, setpoint:-80, t }`. `step(state, dtSeconds)`:
-- heat leak per second: base 0.004 °C; door open +0.06; compressor fail removes cooling.
-- cooling: `load * 0.05 * (temp - setpoint)/10`, load moves toward target 0.55 (1.0 if `boost`).
+State `{ temp, door, load, fault, setpoint:-80, t, boost, backup }`. `step(state, dtSeconds)`:
+- heat leak per second: base 0.004 °C; door open +0.06 °C/s; compressor fail (no backup) adds 0.03 °C/s.
+- cooling: `load * 0.05 * (temp - setpoint + COOLING_OFFSET) / 10` where `COOLING_OFFSET ≈ 1.4545` ensures exact equilibrium at setpoint with load 0.55 door closed.
+- boost auto-off: when `temp <= setpoint + 2` and `fault === null`, the `boost` flag is cleared.
 - `toSenML(state, baseName)` emits a pack with `bn: "urn:dev:freezer-07:"`.
+- `time_scale = 12`: the demo room advances 12 simulated seconds per real second.
 Commands: `close_door`, `boost_compressor`, `switch_backup_compressor`, `reset`.
 
 ## Rules (`rules.js`)
-Thresholds: `freezer.temp > -70` warn, `> -60` critical; `door.open == 1 for > 60 s` warn; `compressor.load >= 0.98` warn. Hysteresis state is kept in `rooms.sim.alarms`.
+Thresholds: `freezer.temp > -70` warn, `> -60` critical; `door.open == 1 for >= 60 simulated seconds` warn; `compressor.load >= 0.98` warn. Hysteresis state is kept in `rooms.sim.alarms`.
 
 ## API (single router `functions/api/[[route]].js`)
 - `POST /api/rooms` create · `GET /api/rooms/:id` state

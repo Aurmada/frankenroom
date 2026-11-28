@@ -581,7 +581,7 @@ details[open] .try-summary::before { transform: rotate(90deg); }
 .chip-ticket { background: rgba(192,87,75,.15);  color: var(--blood); border: 1px solid rgba(192,87,75,.3); }
 .chip-signal { background: rgba(184,168,106,.12); color: #c8b878; border: 1px solid rgba(184,168,106,.3); }
 .chip-action { background: rgba(143,191,138,.12); color: var(--green); border: 1px solid rgba(143,191,138,.3); }
-.chip-warden { background: rgba(128,128,160,.15); color: #aab; border: 1px solid rgba(128,128,160,.3); }
+.chip-warden { background: rgba(143,191,138,.12); color: var(--green); border: 1px solid rgba(143,191,138,.3); }
 
 /* Anomaly rows */
 .event-row.anomaly-warn .event-body { color: var(--amber); }
@@ -995,14 +995,6 @@ footer a:hover, footer a:focus-visible {
 }
 
 @media (max-width: 800px) {
-  #main-layout {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto 1fr auto;
-  }
-
-  #stitches-panel { border-right: none; border-bottom: 1px dashed var(--border); }
-  #right-panel    { border-left: none;  border-top:    1px dashed var(--border); }
-
   .header-left { flex-direction: column; gap: 2px; }
   .tagline { display: none; }
 }
@@ -1013,3 +1005,98 @@ footer a:hover, footer a:focus-visible {
   .composer-row { flex-wrap: wrap; }
   #composer-name { width: 100%; }
 }
+
+/* 800 px and below: single-column stacked layout.
+   The first screen is header + timeline + composer (composer pinned at the
+   viewport bottom); stitches and the device panel stack below. */
+@media (max-width: 800px) {
+  body { overflow: auto; }
+
+  #main-layout {
+    display: flex;
+    flex-direction: column;
+    overflow: visible;
+  }
+
+  #room-panel {
+    /* Header is ~60 px; the room fills the rest of the first screen so the
+       composer lands exactly at the viewport bottom. */
+    min-height: calc(100dvh - 62px);
+  }
+
+  #stitches-panel {
+    border-right: none;
+    border-bottom: 1px dashed var(--border);
+    max-height: none;
+    overflow-y: visible;
+  }
+
+  #right-panel {
+    border-left: none;
+    border-top: 1px dashed var(--border);
+  }
+
+  /* Composer always visible at the bottom on narrow screens */
+  #composer {
+    position: sticky;
+    bottom: 0;
+    background: var(--bg);
+    z-index: 20;
+    padding-bottom: max(14px, env(safe-area-inset-bottom));
+    border-top: 1px dashed var(--border);
+  }
+}
+
+/* 490 px and below (390 px phones): room timeline first, then device and
+   proposals, then the stitches reference; composer sticky at the bottom. */
+@media (max-width: 490px) {
+  #room-panel     { order: 1; }
+  #right-panel    { order: 2; }
+  #stitches-panel { order: 3; }
+
+  #header { flex-direction: column; align-items: flex-start; }
+  .header-right { align-self: flex-end; }
+
+  .composer-row { flex-wrap: wrap; }
+  #composer-name { width: 100%; }
+
+  .header-left { gap: 4px; }
+}
+
+/* ---- DEVICE TIME SCALE ------------------------------------ */
+.device-time-scale {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--muted);
+  letter-spacing: 0.03em;
+  margin-left: 4px;
+  opacity: 0.85;
+}
+
+/* ---- JUMP TO LATEST --------------------------------------- */
+.jump-to-latest {
+  position: sticky;
+  bottom: 8px;
+  align-self: center;
+  display: block;
+  margin: 4px auto 0;
+  padding: 5px 16px;
+  background: var(--raised);
+  color: var(--amber);
+  border: 1px dashed var(--amber);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-family: var(--font-ui);
+  cursor: pointer;
+  opacity: 0.9;
+  transition: opacity 0.15s, background 0.15s;
+  z-index: 5;
+  flex-shrink: 0;
+}
+
+.jump-to-latest:hover, .jump-to-latest:focus-visible {
+  background: rgba(214,161,74,.12);
+  opacity: 1;
+}
+
+.jump-to-latest[hidden] { display: none; }

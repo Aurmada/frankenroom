@@ -5,7 +5,8 @@ The Warden is the room's resident AI agent. It reads the shared context (signals
 
 ## Requirement 1: Wake on what matters
 1. WHEN an `anomaly` or `ticket` event is appended, or a human message mentions `@warden`, THEN the system SHALL wake the Warden for that room.
-2. The system SHALL not wake the Warden more than once per 20 seconds per room (debounce), except for an explicit `@warden` mention.
+2. The system SHALL not wake the Warden more than once per 20 seconds **per trigger kind** (anomaly / ticket / mention have independent debounce timers), except for an explicit `@warden` mention which always fires immediately.
+   - Consequence: a `ticket` event arriving 2 s after an `anomaly` wake SHALL still wake the Warden because the ticket timer is fresh.
 
 ## Requirement 2: Grounded proposals
 1. WHEN woken THEN the Warden SHALL read the last 30 events and the current device state and return JSON `{ say, proposals: [{ action, target, params, rationale }] }`.

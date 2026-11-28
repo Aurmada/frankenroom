@@ -25,8 +25,7 @@ export async function onRequest(context) {
   }
 
   const url = new URL(request.url);
-  const roomUrl = `${url.origin}/api/rooms/lab`;
-  const card = agentCard(roomUrl);
+  const card = agentCard(`${url.origin}/api/rooms/lab/a2a`);
 
   return new Response(JSON.stringify(card, null, 2), {
     status: 200,

@@ -178,11 +178,35 @@ test('rules: emits critical anomaly when temp > -60', () => {
   assert.ok(severities.includes('critical'), `Expected critical in ${JSON.stringify(severities)}`);
 });
 
-test('rules: door.open anomaly fires when door=1', () => {
+test('rules: door.open anomaly fires when door=1 for >= 60 sim seconds', () => {
   const alarms = {};
-  const anom = detectAnomalies([makeSignal('door.open', 1)], alarms, ROOM);
-  assert.equal(anom.length, 1);
-  assert.equal(anom[0].data.severity, 'warn');
+  // First reading: door opens at t=0 — starts the timer, no anomaly yet.
+  const first = detectAnomalies([makeSignal('door.open', 1)], alarms, ROOM, 0);
+  assert.equal(first.length, 0, 'no anomaly before 60 sim seconds');
+  assert.ok('door.open:since' in alarms, 'timer should be running');
+
+  // Still open at t=30 — not yet past threshold.
+  const early = detectAnomalies([makeSignal('door.open', 1)], alarms, ROOM, 30);
+  assert.equal(early.length, 0, 'no anomaly before 60 sim seconds');
+
+  // Still open at t=60 — fires exactly at the threshold.
+  const fired = detectAnomalies([makeSignal('door.open', 1)], alarms, ROOM, 60);
+  assert.equal(fired.length, 1, 'anomaly fires at 60 sim seconds of open door');
+  assert.equal(fired[0].data.severity, 'warn');
+  assert.equal(alarms['door.open:warn'], 'active');
+
+  // Hysteresis: still open at t=90 — no second anomaly.
+  const again = detectAnomalies([makeSignal('door.open', 1)], alarms, ROOM, 90);
+  assert.equal(again.length, 0, 'no repeat anomaly while still open');
+});
+
+test('rules: door.open anomaly does not fire if door closes before 60 sim s', () => {
+  const alarms = {};
+  detectAnomalies([makeSignal('door.open', 1)], alarms, ROOM, 0);
+  const closed = detectAnomalies([makeSignal('door.open', 0)], alarms, ROOM, 30);
+  assert.equal(closed.length, 0, 'no anomaly when door closed before threshold');
+  const later = detectAnomalies([makeSignal('door.open', 1)], alarms, ROOM, 120);
+  assert.equal(later.length, 0, 'timer restarted, 60 more sim s needed');
 });
 
 test('rules: compressor.load anomaly fires when load >= 0.98', () => {
@@ -294,4 +318,52 @@ test('property: sim.step is deterministic for same (state, dt)', () => {
     ),
     { numRuns: 200 }
   );
+});
+
+// ---- C: sim equilibrium, compressor_fail, boost auto-off ----
+
+test('sim: equilibrium — steady-state at load=0.55, door closed, no fault stays within 0.2 °C of -80', () => {
+  // Run for 10 simulated minutes from setpoint; temperature must not drift.
+  let s = initial(); // temp = -80, load = 0.55
+  s = step(s, 600); // 10 min
+  assert.ok(
+    s.temp >= -80.2 && s.temp <= -79.8,
+    `temp ${s.temp.toFixed(4)} should be within 0.2 °C of -80 at equilibrium`
+  );
+});
+
+test('sim: compressor_fail causes temp to rise at ~HEAT_FAIL rate before load drains', () => {
+  // With compressor_fail and no backup, only heat leak applies (0.004 base + 0.03 fail = 0.034 °C/s).
+  // Over 60 s the temp should rise at least 1.5 °C.
+  let s = { ...initial(), fault: 'compressor_fail', backup: false };
+  const before = s.temp;
+  s = step(s, 60);
+  assert.ok(
+    s.temp > before + 1.5,
+    `temp should rise by >1.5 °C with compressor_fail over 60 s, got: ${(s.temp - before).toFixed(3)}`
+  );
+});
+
+test('sim: boost auto-off clears boost flag once temp recovers to setpoint + 2', () => {
+  // Start warm (above setpoint + 2) with boost on. After enough time, boost should auto-clear.
+  let s = { ...initial(), temp: -77, boost: true, fault: null };
+  // -77 > setpoint(-80) + 2(-78), so boost still active.
+  // After running down to <= -78 with boost, it should clear.
+  let boostedOff = false;
+  for (let i = 0; i < 30; i++) {
+    s = step(s, 60);
+    if (!s.boost) { boostedOff = true; break; }
+  }
+  assert.ok(boostedOff, `boost should auto-clear once temp <= -78; last temp: ${s.temp.toFixed(2)}`);
+  assert.ok(s.temp <= -78, `temp should be at or past recovery threshold: ${s.temp.toFixed(2)}`);
+});
+
+test('sim: boost auto-off does NOT trigger when fault is active', () => {
+  // With a fault active, boost should not auto-clear even if temp reaches setpoint.
+  let s = { ...initial(), temp: -80, boost: true, fault: 'compressor_fail', backup: true };
+  // Run for 30 steps; boost should remain because fault !== null.
+  for (let i = 0; i < 30; i++) {
+    s = step(s, 60);
+  }
+  assert.ok(s.boost, 'boost should NOT auto-clear when fault is active');
 });

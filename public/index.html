@@ -171,6 +171,7 @@
           <p>The room is quiet.<br/>Send a message, inject a fault, or watch the freezer come alive.</p>
         </div>
       </div>
+      <button id="jump-to-latest" class="jump-to-latest" aria-label="Jump to latest event" hidden>↓ Latest</button>
 
       <!-- Message composer -->
       <form id="composer" aria-label="Post a message to the room" novalidate>
@@ -190,7 +191,10 @@
 
       <!-- Freezer 07 device card -->
       <section id="device-card" aria-label="Freezer 07 device status">
-        <h2 class="panel-title">Freezer 07</h2>
+        <h2 class="panel-title">
+          Freezer 07
+          <span id="device-time-scale" class="device-time-scale" aria-label="Simulation clock speed"></span>
+        </h2>
         <div class="device-temp-row">
           <span id="device-temp" class="device-temp" aria-label="Current temperature">—</span>
           <span class="device-temp-unit">°C</span>

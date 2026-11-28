@@ -13,10 +13,13 @@
   - [x] 4.1 `src/sim.js` `initial()`, `step()`, `applyCommand()`, `injectFault()`, `toSenML()` _Req 6_
   - [x] 4.2 `src/rules.js` thresholds with hysteresis _Req 2.4_
   - [x] 4.3 Property tests: recovery monotonicity; hysteresis alternation
+  - [x] 4.4 Unit tests: equilibrium, compressor_fail warming rate, boost auto-off (clears at temp ≤ setpoint+2 when fault=null, stays when fault active), door.open fires only after ≥60 sim seconds _Defect fixes_
 - [x] 5. MCP + A2A stitches
   - [x] 5.1 `src/stitches/mcp.js` JSON-RPC 2.0 server with 4 tools, ctx-injected side effects _Req 4_
   - [x] 5.2 `src/stitches/a2a.js` agent card + `message/send` _Req 5_
   - [x] 5.3 Tests for error codes and tool calls with a fake ctx
+  - [x] 5.4 `agentCard(a2aUrl)` uses the given URL as `card.url` unchanged; callers pass the full JSON-RPC endpoint URL _Defect fix_
+  - [x] 5.5 `test/agentcard.test.js`: `/.well-known/agent-card.json` serves the lab room card at the correct URL _Defect fix_
 - [x] 6. Engine + API
   - [x] 6.1 `migrations/0001_init.sql` _Design: data model_
   - [x] 6.2 `src/engine.js` over a `{all, first, run}` db interface
@@ -25,3 +28,6 @@
 - [x] 7. Room UI
   - [x] 7.1 `public/index.html`, `styles.css`, `app.js` per design-system steering
   - [x] 7.2 Stitch panel with live counts + copyable curl for each endpoint; demo buttons that call the real endpoints
+  - [x] 7.3 Timeline auto-scrolls to newest unless user scrolled up; jump-to-latest button appears when scrolled away _Defect fix_
+  - [x] 7.4 "sim clock ×12" label next to Freezer 07 title populated from `device.time_scale` _Defect fix_
+  - [x] 7.5 390 px mobile: room timeline first (composer sticky at viewport bottom), device + proposals below, stitches at bottom _Defect fix_
