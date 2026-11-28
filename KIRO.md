@@ -42,3 +42,9 @@ Every stitch has a **fast-check** property test: for arbitrary JSON it never thr
 
 ## What Kiro changed about how we build
 The steering + spec + agent-hook combination let us run Kiro **headless and unattended** for whole tasks and still trust the output: the steering kept the architecture uniform, the spec kept the scope tight, and the hooks made "tests green" a condition of finishing rather than a hope. The Frankenstein problem — four protocols with nothing in common — became four small pure functions behind one schema, which is exactly the shape the steering asked for.
+
+## 7. What was not written by Kiro (disclosure)
+- Session 08 (compare-and-swap writes on `rooms.sim`, Requirement 7) ran out of Kiro free-tier credit mid-run. Kiro had already written the `withSimCAS()` helper and the CAS tick; a human removed one dead helper, wrote `test/concurrency.test.js` and added Requirement 7 to the spec by hand.
+- Two small CSS fixes for the 390 px layout (fixed-height room card; panels not shrinking in the stacked layout) were made by hand after the credit ran out.
+- The session-06 transcript was lost when the build sandbox restarted; its prompt is kept in `docs/kiro-sessions/06-*.md` and its output is commit `6d706d1`.
+- Deployment scripts, demo-video tooling and the README/LICENSE are outside the app and were written by hand.
