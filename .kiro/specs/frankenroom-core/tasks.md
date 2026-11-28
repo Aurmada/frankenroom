@@ -17,11 +17,11 @@
   - [x] 5.1 `src/stitches/mcp.js` JSON-RPC 2.0 server with 4 tools, ctx-injected side effects _Req 4_
   - [x] 5.2 `src/stitches/a2a.js` agent card + `message/send` _Req 5_
   - [x] 5.3 Tests for error codes and tool calls with a fake ctx
-- [ ] 6. Engine + API
-  - [ ] 6.1 `migrations/0001_init.sql` _Design: data model_
-  - [ ] 6.2 `src/engine.js` over a `{all, first, run}` db interface
-  - [ ] 6.3 `functions/api/[[route]].js` router _Design: API_
-  - [ ] 6.4 Integration test of engine on `node:sqlite`: SenML in → anomaly → proposal → approve → actuation → recovery
+- [x] 6. Engine + API
+  - [x] 6.1 `migrations/0001_init.sql` _Design: data model_
+  - [x] 6.2 `src/engine.js` over a `{all, first, run}` db interface
+  - [x] 6.3 `functions/api/[[route]].js` router _Design: API_
+  - [x] 6.4 Integration test of engine on `node:sqlite`: SenML in → anomaly → proposal → approve → actuation → recovery
 - [x] 7. Room UI
   - [x] 7.1 `public/index.html`, `styles.css`, `app.js` per design-system steering
   - [x] 7.2 Stitch panel with live counts + copyable curl for each endpoint; demo buttons that call the real endpoints
