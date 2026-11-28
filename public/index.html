@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Frankenroom — a Rooms by Aurmada experiment</title>
+  <meta name="description" content="One live room stitching AI agents, humans, enterprise tickets and IoT sensors together. A Rooms by Aurmada experiment." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='28'>⚡</text></svg>" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+  <!-- Lightning flash overlay -->
+  <div id="lightning" aria-hidden="true">
+    <div class="lightning-bolt"></div>
+    <span class="lightning-text">It's alive.</span>
+  </div>
+
+  <!-- HEADER -->
+  <header id="header" role="banner">
+    <div class="header-left">
+      <div class="wordmark">
+        <svg class="bolt-mark" viewBox="0 0 24 36" width="18" height="27" aria-hidden="true" focusable="false">
+          <polyline points="14,2 6,20 13,20 10,34 18,14 11,14" fill="none" stroke="#8fbf8a" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+          <!-- suture stitches across bolt -->
+          <line x1="10" y1="10" x2="12" y2="8"  stroke="#8fbf8a" stroke-width="1" stroke-dasharray="1.5 2" opacity="0.7"/>
+          <line x1="13" y1="22" x2="15" y2="20" stroke="#8fbf8a" stroke-width="1" stroke-dasharray="1.5 2" opacity="0.7"/>
+        </svg>
+        <h1>Frankenroom</h1>
+      </div>
+      <p class="tagline">One room. Five things that were never meant to talk.</p>
+    </div>
+    <div class="header-right">
+      <span class="aurmada-brand">a Rooms by Aurmada experiment</span>
+      <span id="pulse-dot" class="pulse-dot pulse-idle" aria-label="Polling status: connecting" title="Polling status"></span>
+    </div>
+  </header>
+
+  <!-- MAIN 3-COLUMN LAYOUT -->
+  <main id="main-layout">
+
+    <!-- LEFT: The Stitches panel -->
+    <aside id="stitches-panel" aria-label="Protocol stitches">
+      <h2 class="panel-title">The stitches</h2>
+      <p class="panel-subtitle">Every source arrives through its own protocol stitch into one shared timeline.</p>
+
+      <!-- Humans -->
+      <div class="stitch-card" data-source="human">
+        <div class="stitch-tab stitch-human" aria-hidden="true"></div>
+        <div class="stitch-body">
+          <div class="stitch-header">
+            <span class="stitch-name">Humans</span>
+            <span class="stitch-count" id="count-human" aria-label="Human event count">0</span>
+          </div>
+          <div class="stitch-proto">This page</div>
+          <div class="stitch-desc">Type in the room below. Mention <code>@warden</code> to wake the resident agent.</div>
+        </div>
+      </div>
+
+      <!-- MCP -->
+      <div class="stitch-card" data-source="mcp">
+        <div class="stitch-tab stitch-mcp" aria-hidden="true"></div>
+        <div class="stitch-body">
+          <div class="stitch-header">
+            <span class="stitch-name">AI agents · MCP</span>
+            <span class="stitch-count" id="count-mcp" aria-label="MCP event count">0</span>
+          </div>
+          <div class="stitch-proto">JSON-RPC 2.0 · tools/list · tools/call</div>
+          <div class="stitch-endpoint">
+            <code id="ep-mcp" class="endpoint-path"></code>
+            <button class="btn-copy" data-copy="ep-mcp" aria-label="Copy MCP curl command">Copy curl</button>
+          </div>
+          <details class="try-details">
+            <summary class="try-summary">Try it</summary>
+            <pre class="try-payload" id="try-mcp-payload"></pre>
+            <button class="btn-try" data-stitch="mcp" aria-label="Send MCP test request">Send request</button>
+            <div class="try-result" id="try-mcp-result" aria-live="polite"></div>
+          </details>
+        </div>
+      </div>
+
+      <!-- A2A -->
+      <div class="stitch-card" data-source="a2a">
+        <div class="stitch-tab stitch-a2a" aria-hidden="true"></div>
+        <div class="stitch-body">
+          <div class="stitch-header">
+            <span class="stitch-name">AI agents · A2A</span>
+            <span class="stitch-count" id="count-a2a" aria-label="A2A event count">0</span>
+          </div>
+          <div class="stitch-proto">Agent Card · message/send</div>
+          <div class="stitch-endpoint">
+            <code id="ep-a2a" class="endpoint-path"></code>
+            <button class="btn-copy" data-copy="ep-a2a" aria-label="Copy A2A curl command">Copy curl</button>
+          </div>
+          <details class="try-details">
+            <summary class="try-summary">Try it</summary>
+            <pre class="try-payload" id="try-a2a-payload"></pre>
+            <button class="btn-try" data-stitch="a2a" aria-label="Send A2A test request">Send request</button>
+            <div class="try-result" id="try-a2a-result" aria-live="polite"></div>
+          </details>
+        </div>
+      </div>
+
+      <!-- Tickets -->
+      <div class="stitch-card" data-source="ticket">
+        <div class="stitch-tab stitch-ticket" aria-hidden="true"></div>
+        <div class="stitch-body">
+          <div class="stitch-header">
+            <span class="stitch-name">Enterprise tickets</span>
+            <span class="stitch-count" id="count-ticket" aria-label="Ticket event count">0</span>
+          </div>
+          <div class="stitch-proto">Jira Cloud · ServiceNow · PagerDuty v3</div>
+          <div class="stitch-endpoint">
+            <code id="ep-ticket" class="endpoint-path"></code>
+            <button class="btn-copy" data-copy="ep-ticket" aria-label="Copy ticket webhook curl command">Copy curl</button>
+          </div>
+          <details class="try-details">
+            <summary class="try-summary">Try it</summary>
+            <pre class="try-payload" id="try-ticket-payload"></pre>
+            <button class="btn-try" data-stitch="ticket" aria-label="Send ticket webhook test">Send request</button>
+            <div class="try-result" id="try-ticket-result" aria-live="polite"></div>
+          </details>
+        </div>
+      </div>
+
+      <!-- SenML / Sensors -->
+      <div class="stitch-card" data-source="sensor">
+        <div class="stitch-tab stitch-sensor" aria-hidden="true"></div>
+        <div class="stitch-body">
+          <div class="stitch-header">
+            <span class="stitch-name">Physical signals · SenML</span>
+            <span class="stitch-count" id="count-sensor" aria-label="Sensor event count">0</span>
+          </div>
+          <div class="stitch-proto">RFC 8428 SenML JSON array</div>
+          <div class="stitch-endpoint">
+            <code id="ep-senml" class="endpoint-path"></code>
+            <button class="btn-copy" data-copy="ep-senml" aria-label="Copy SenML curl command">Copy curl</button>
+          </div>
+          <details class="try-details">
+            <summary class="try-summary">Try it</summary>
+            <pre class="try-payload" id="try-senml-payload"></pre>
+            <button class="btn-try" data-stitch="senml" aria-label="Send SenML test payload">Send request</button>
+            <div class="try-result" id="try-senml-result" aria-live="polite"></div>
+          </details>
+        </div>
+      </div>
+
+      <!-- The Warden -->
+      <div class="stitch-card" data-source="warden">
+        <div class="stitch-tab stitch-warden" aria-hidden="true"></div>
+        <div class="stitch-body">
+          <div class="stitch-header">
+            <span class="stitch-name">The Warden</span>
+            <span class="stitch-count" id="count-warden" aria-label="Warden event count">0</span>
+          </div>
+          <div class="stitch-proto">Resident agent · Workers AI Llama 3.3 70B</div>
+          <div class="stitch-desc">Wakes on anomalies and <code>@warden</code> mentions. Proposes actions; a human must approve.</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- CENTER: The room timeline -->
+    <section id="room-panel" aria-label="Room timeline">
+      <h2 class="panel-title">
+        The room
+        <span id="room-id-badge" class="room-badge" aria-label="Room identifier"></span>
+      </h2>
+
+      <div id="timeline" role="log" aria-live="polite" aria-label="Room event timeline">
+        <div id="timeline-empty" class="timeline-empty">
+          <p>The room is quiet.<br/>Send a message, inject a fault, or watch the freezer come alive.</p>
+        </div>
+      </div>
+
+      <!-- Message composer -->
+      <form id="composer" aria-label="Post a message to the room" novalidate>
+        <div class="composer-row">
+          <label for="composer-name" class="sr-only">Your name</label>
+          <input id="composer-name" type="text" placeholder="Night shift" autocomplete="nickname" maxlength="60" aria-label="Your name" />
+          <label for="composer-body" class="sr-only">Message</label>
+          <input id="composer-body" type="text" placeholder="Type a message… mention @warden to wake the Warden" maxlength="500" aria-label="Message" required />
+          <button type="submit" class="btn-primary" aria-label="Send message">Send</button>
+        </div>
+        <p class="composer-hint">Mention <code>@warden</code> to ask the Warden for a recommendation.</p>
+      </form>
+    </section>
+
+    <!-- RIGHT: Device + Proposals -->
+    <aside id="right-panel" aria-label="Device status and proposals">
+
+      <!-- Freezer 07 device card -->
+      <section id="device-card" aria-label="Freezer 07 device status">
+        <h2 class="panel-title">Freezer 07</h2>
+        <div class="device-temp-row">
+          <span id="device-temp" class="device-temp" aria-label="Current temperature">—</span>
+          <span class="device-temp-unit">°C</span>
+          <span class="device-setpoint">setpoint −80 °C</span>
+        </div>
+        <canvas id="sparkline" width="260" height="60" aria-label="Temperature history sparkline" role="img"></canvas>
+        <div class="device-stats">
+          <div class="device-stat">
+            <span class="stat-label">Door</span>
+            <span id="device-door" class="stat-value">—</span>
+          </div>
+          <div class="device-stat">
+            <span class="stat-label">Compressor</span>
+            <div class="load-bar-track" role="progressbar" aria-label="Compressor load" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" id="device-load-bar-track">
+              <div id="device-load-bar" class="load-bar-fill"></div>
+            </div>
+            <span id="device-load-pct" class="stat-value">—</span>
+          </div>
+          <div class="device-stat">
+            <span class="stat-label">Backup</span>
+            <span id="device-backup" class="stat-value">—</span>
+          </div>
+          <div class="device-stat" id="device-fault-row" hidden>
+            <span class="stat-label">Fault</span>
+            <span id="device-fault" class="stat-value stat-fault">—</span>
+          </div>
+        </div>
+        <div class="fault-buttons">
+          <button class="btn-fault" id="btn-door-ajar" aria-label="Inject door ajar fault">Leave door ajar</button>
+          <button class="btn-fault btn-fault-crit" id="btn-comp-fail" aria-label="Inject compressor failure fault">Fail compressor</button>
+          <button class="btn-fault btn-fault-clear" id="btn-clear-fault" aria-label="Clear all faults">Clear faults</button>
+        </div>
+      </section>
+
+      <!-- Proposals -->
+      <section id="proposals-section" aria-label="Pending proposals requiring human approval">
+        <h2 class="panel-title">
+          Waiting on a human
+          <span id="proposals-count-badge" class="proposals-badge" aria-label="Pending proposals count" hidden>0</span>
+        </h2>
+        <div id="proposals-list" aria-live="assertive" aria-label="Pending proposals">
+          <p id="proposals-empty" class="proposals-empty">No pending proposals.</p>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <footer role="contentinfo">
+    <span>Open source (MIT)</span>
+    <span class="footer-sep" aria-hidden="true">·</span>
+    <span>Built with Kiro for Kiroween 2026</span>
+    <span class="footer-sep" aria-hidden="true">·</span>
+    <a href="mailto:team@aurmada.com">team@aurmada.com</a>
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
