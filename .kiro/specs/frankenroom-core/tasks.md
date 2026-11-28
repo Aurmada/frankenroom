@@ -36,3 +36,7 @@
   - [x] 8.2 Sensor event timestamps: wall-clock `ts`, simulated time in `data.time` / `data.sim_t`; absolute bt>2020 keeps its epoch _Defect fix_
   - [x] 8.3 `renderSensorGroupData` sensor group row: key by URN suffix after last ':' so 'urn:dev:freezer-07:freezer.temp' → 'freezer.temp' _Defect fix_
   - [x] 8.4 `rules.js` anomaly bodies: human-readable text ("Freezer 07 temperature -69.5 °C crossed the warn threshold (-70 °C)"); machine fields in `data` _Defect fix_
+- [x] 9. Concurrency (Req 7)
+  - [x] 9.1 `withSimCAS()` in `src/engine.js`; injectFault, actuateDevice and tick alarm persistence use it _Req 7.1_
+  - [x] 9.2 tick CAS guards `sim` + `last_tick`; loser returns `ticked:false` with no signal events _Req 7.2_
+  - [x] 9.3 `test/concurrency.test.js`: fault between tick read/write survives; two concurrent ticks → one set of signals _Req 7.1, 7.2_

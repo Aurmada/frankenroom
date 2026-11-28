@@ -7,6 +7,14 @@
 //   first(sql, ...params)       -> row object | null
 //   run(sql, ...params)         -> void
 //   runMeta(sql, ...params)     -> { changes: number } (optional; falls back to run)
+//
+// Concurrency: every write to rooms.sim uses compare-and-swap (CAS) via
+//   UPDATE rooms SET sim=? WHERE id=? AND sim=<old-json>
+// If another writer updated sim first (changes=0), the caller re-reads and
+// re-applies the pure transformation (max MAX_CAS_RETRIES attempts). This
+// prevents the tick→fault lost-update race described in the live-test defect.
+// Tick additionally guards last_tick in its WHERE so two concurrent tabs
+// cannot double-tick (the loser gets ticked:false without inserting events).
 
 import { makeEvent, sanitize, StitchError } from './event.js';
 import { initial as simInitial, step as simStep, applyCommand, injectFault, toSenML } from './sim.js';
@@ -17,6 +25,46 @@ const ROOM_ID_RE = /^[a-z0-9-]{3,40}$/;
 
 // Keep at most this many signal events per room (delete older ones on tick)
 const MAX_SIGNAL_EVENTS = 400;
+
+// Maximum attempts for optimistic CAS retries on rooms.sim writes
+const MAX_CAS_RETRIES = 3;
+
+// ── Compare-and-swap helpers ──────────────────────────────────────────────────
+
+/**
+ * Apply a pure sim transformation with up to MAX_CAS_RETRIES CAS retries.
+ * `transformFn(sim) -> newSim` must be a pure function of the current state.
+ * If a concurrent writer changed sim first (changes = 0), the new state is
+ * re-read and the transformation re-applied on top of it, so fault and
+ * command writes always win eventually.
+ */
+async function withSimCAS(db, roomId, transformFn) {
+  for (let attempt = 0; attempt < MAX_CAS_RETRIES; attempt++) {
+    const row = await db.first('SELECT sim FROM rooms WHERE id = ?', roomId);
+    if (!row) throw new StitchError(`Room "${roomId}" not found`, 404);
+
+    const oldJson = row.sim ?? JSON.stringify(simInitial());
+    const newSim = transformFn(simState(row));
+    const newJson = JSON.stringify(newSim);
+
+    if (typeof db.runMeta === 'function') {
+      const meta = await db.runMeta(
+        'UPDATE rooms SET sim = ? WHERE id = ? AND sim = ?',
+        newJson, roomId, oldJson,
+      );
+      if ((meta?.changes ?? 0) > 0) return newSim;
+    } else {
+      // No runMeta: cannot detect the conflict, write optimistically
+      await db.run(
+        'UPDATE rooms SET sim = ? WHERE id = ? AND sim = ?',
+        newJson, roomId, oldJson,
+      );
+      return newSim;
+    }
+    // CAS lost – loop and re-read
+  }
+  throw new StitchError('Room is busy, could not update sim state', 503);
+}
 
 // ── Schema bootstrap (for node:sqlite in tests) ───────────────────────────────
 
@@ -381,10 +429,8 @@ async function actuate(db, proposal, wardenThink) {
 }
 
 async function actuateDevice(db, room, action, proposal, wardenThink) {
-  const roomRow = await db.first('SELECT sim FROM rooms WHERE id = ?', room);
-  let sim = simState(roomRow);
-  sim = applyCommand(sim, action);
-  await db.run('UPDATE rooms SET sim = ? WHERE id = ?', JSON.stringify(sim), room);
+  // CAS: re-read + re-apply until the write lands (fault/command must always win)
+  const sim = await withSimCAS(db, room, (s) => applyCommand(s, action));
 
   await append(db, {
     room,
@@ -533,84 +579,136 @@ const TIME_SCALE = 12;
  * seconds per real second. Ingests SenML readings, runs rules,
  * and trims old signal events to MAX_SIGNAL_EVENTS.
  * Returns { ticked, device }.
+ *
+ * Concurrency: the sim+last_tick write is a compare-and-swap guarded by both
+ * `sim = <oldJson>` AND `last_tick = <oldLastTick>`:
+ *   - Two concurrent ticks: only one wins; the loser re-reads, sees the
+ *     fresh last_tick, and returns { ticked: false } with no signal events
+ *     (same observable behaviour as the 2 s min-gap guard).
+ *   - A fault/command write landing between this tick's read and write makes
+ *     the CAS fail; the tick re-reads (now containing the fault), re-steps
+ *     the physics from that state and retries, so the fault survives.
  */
 export async function tick(db, roomId, wardenThink) {
-  const room = await db.first('SELECT * FROM rooms WHERE id = ?', roomId);
-  if (!room) throw new StitchError(`Room "${roomId}" not found`, 404);
+  for (let attempt = 0; attempt < MAX_CAS_RETRIES; attempt++) {
+    const room = await db.first('SELECT * FROM rooms WHERE id = ?', roomId);
+    if (!room) throw new StitchError(`Room "${roomId}" not found`, 404);
 
-  const nowSec = Math.floor(Date.now() / 1000);
-  const minGap = 2; // seconds
-  if (room.last_tick > 0 && (nowSec - room.last_tick) < minGap) {
-    const sim = simState(room);
-    return { ticked: false, device: deviceSummary(sim) };
-  }
-
-  const dtRealRaw = room.last_tick > 0 ? nowSec - room.last_tick : 1;
-  const dtReal = Math.min(dtRealRaw, 30); // cap at 30 real seconds per tick
-  const dt = dtReal * TIME_SCALE;         // convert to simulated seconds
-
-  let sim = simState(room);
-  sim = simStep(sim, dt);
-
-  await db.run(
-    'UPDATE rooms SET sim = ?, last_tick = ? WHERE id = ?',
-    JSON.stringify(sim), nowSec, roomId,
-  );
-
-  // Ingest through SenML stitch (same path as a real device)
-  const pack = toSenML(sim, 'urn:dev:freezer-07:');
-  let signalEvents;
-  try {
-    signalEvents = parseSenML(pack, { room: roomId, actor: 'freezer-07' });
-  } catch {
-    signalEvents = [];
-  }
-
-  // Insert signal events (bypassing Warden, they're not anomalies yet)
-  for (const ev of signalEvents) {
-    const dataStr = JSON.stringify(ev.data);
-    await db.run(
-      'INSERT INTO events (room, ts, source, kind, actor, body, data) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      ev.room, ev.ts, ev.source, ev.kind, ev.actor, ev.body, dataStr,
-    );
-  }
-
-  // Trim old signal events
-  const signalRows = await db.all(
-    "SELECT id FROM events WHERE room = ? AND kind = 'signal' ORDER BY id DESC",
-    roomId,
-  );
-  if (signalRows.length > MAX_SIGNAL_EVENTS) {
-    const toDelete = signalRows.slice(MAX_SIGNAL_EVENTS).map((r) => r.id);
-    // Delete in batches of 100
-    for (let i = 0; i < toDelete.length; i += 100) {
-      const batch = toDelete.slice(i, i + 100);
-      const placeholders = batch.map(() => '?').join(',');
-      await db.run(`DELETE FROM events WHERE id IN (${placeholders})`, ...batch);
+    const nowSec = Math.floor(Date.now() / 1000);
+    const minGap = 2; // seconds
+    if (room.last_tick > 0 && (nowSec - room.last_tick) < minGap) {
+      const sim = simState(room);
+      return { ticked: false, device: deviceSummary(sim) };
     }
+
+    const dtRealRaw = room.last_tick > 0 ? nowSec - room.last_tick : 1;
+    const dtReal = Math.min(dtRealRaw, 30); // cap at 30 real seconds per tick
+    const dt = dtReal * TIME_SCALE;         // convert to simulated seconds
+
+    const oldSim = simState(room);
+    const oldSimJson = room.sim ?? JSON.stringify(simInitial());
+    const oldLastTick = room.last_tick;
+
+    // Step the sim physics (pure)
+    const steppedSim = simStep(oldSim, dt);
+    const newSimJson = JSON.stringify(steppedSim);
+
+    // CAS: UPDATE ... WHERE id=? AND sim=? AND last_tick=?
+    let casWon;
+    if (typeof db.runMeta === 'function') {
+      const meta = await db.runMeta(
+        'UPDATE rooms SET sim = ?, last_tick = ? WHERE id = ? AND sim = ? AND last_tick = ?',
+        newSimJson, nowSec, roomId, oldSimJson, oldLastTick,
+      );
+      casWon = (meta?.changes ?? 0) > 0;
+    } else {
+      // Adapter without runMeta: optimistic
+      await db.run(
+        'UPDATE rooms SET sim = ?, last_tick = ? WHERE id = ? AND sim = ? AND last_tick = ?',
+        newSimJson, nowSec, roomId, oldSimJson, oldLastTick,
+      );
+      casWon = true;
+    }
+
+    if (!casWon) {
+      if (attempt === MAX_CAS_RETRIES - 1) {
+        // Out of attempts: another writer (fault/command or tick) keeps winning.
+        // A tick that loses the race must not insert signal events.
+        const freshRow = await db.first('SELECT sim FROM rooms WHERE id = ?', roomId);
+        const freshSim = simState(freshRow);
+        return { ticked: false, device: deviceSummary(freshSim) };
+      }
+      continue; // re-read and re-apply (preserves concurrent fault/command writes)
+    }
+
+    // We won the CAS – proceed with signal event ingestion
+    // Ingest through SenML stitch (same path as a real device)
+    const pack = toSenML(steppedSim, 'urn:dev:freezer-07:');
+    let signalEvents;
+    try {
+      signalEvents = parseSenML(pack, { room: roomId, actor: 'freezer-07' });
+    } catch {
+      signalEvents = [];
+    }
+
+    // Insert signal events (bypassing Warden, they're not anomalies yet)
+    for (const ev of signalEvents) {
+      const dataStr = JSON.stringify(ev.data);
+      await db.run(
+        'INSERT INTO events (room, ts, source, kind, actor, body, data) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        ev.room, ev.ts, ev.source, ev.kind, ev.actor, ev.body, dataStr,
+      );
+    }
+
+    // Trim old signal events
+    const signalRows = await db.all(
+      "SELECT id FROM events WHERE room = ? AND kind = 'signal' ORDER BY id DESC",
+      roomId,
+    );
+    if (signalRows.length > MAX_SIGNAL_EVENTS) {
+      const toDelete = signalRows.slice(MAX_SIGNAL_EVENTS).map((r) => r.id);
+      // Delete in batches of 100
+      for (let i = 0; i < toDelete.length; i += 100) {
+        const batch = toDelete.slice(i, i + 100);
+        const placeholders = batch.map(() => '?').join(',');
+        await db.run(`DELETE FROM events WHERE id IN (${placeholders})`, ...batch);
+      }
+    }
+
+    // Run rules against signal events to detect anomalies (pass simT for door timer)
+    const alarms = getAlarms(steppedSim);
+    const anomalies = detectAnomalies(signalEvents, alarms, roomId, steppedSim.t);
+
+    // Persist updated alarm state with another CAS so a concurrent fault
+    // injection between our CAS win and now is preserved: the transform
+    // merges alarms into whatever sim is current.
+    let finalSim;
+    try {
+      finalSim = await withSimCAS(db, roomId, (current) => ({ ...current, alarms }));
+    } catch {
+      // Couldn't persist alarms (very unlikely); continue without crashing
+      finalSim = { ...steppedSim, alarms };
+    }
+
+    for (const anomaly of anomalies) {
+      // Use append (not appendRaw) so anomalies trigger the Warden
+      await append(db, {
+        room:   anomaly.room,
+        source: anomaly.source,
+        kind:   anomaly.kind,
+        actor:  anomaly.actor,
+        body:   anomaly.body,
+        data:   anomaly.data,
+        ts:     anomaly.ts,
+      }, wardenThink);
+    }
+
+    return { ticked: true, device: deviceSummary(finalSim) };
   }
 
-  // Run rules against signal events to detect anomalies (pass simT for door timer)
-  const alarms = getAlarms(sim);
-  const anomalies = detectAnomalies(signalEvents, alarms, roomId, sim.t);
-  // Persist updated alarm state
-  sim = { ...sim, alarms };
-  await db.run('UPDATE rooms SET sim = ? WHERE id = ?', JSON.stringify(sim), roomId);
-
-  for (const anomaly of anomalies) {
-    // Use append (not appendRaw) so anomalies trigger the Warden
-    await append(db, {
-      room:   anomaly.room,
-      source: anomaly.source,
-      kind:   anomaly.kind,
-      actor:  anomaly.actor,
-      body:   anomaly.body,
-      data:   anomaly.data,
-      ts:     anomaly.ts,
-    }, wardenThink);
-  }
-
-  return { ticked: true, device: deviceSummary(sim) };
+  // Should be unreachable, but keep a safe exit
+  const row = await db.first('SELECT sim FROM rooms WHERE id = ?', roomId);
+  return { ticked: false, device: deviceSummary(simState(row)) };
 }
 
 function getAlarms(sim) {
@@ -636,11 +734,16 @@ export function deviceSummary(sim) {
 // ── Fault injection ───────────────────────────────────────────────────────────
 
 export async function injectFaultInRoom(db, roomId, faultName) {
-  const room = await db.first('SELECT sim FROM rooms WHERE id = ?', roomId);
-  if (!room) throw new StitchError(`Room "${roomId}" not found`, 404);
-  let sim = simState(room);
-  sim = injectFault(sim, faultName);
-  await db.run('UPDATE rooms SET sim = ? WHERE id = ?', JSON.stringify(sim), roomId);
+  // CAS: re-read + re-apply until the write lands (a concurrent tick that
+  // stepped the sim must not silently wipe the injected fault)
+  let sim;
+  try {
+    sim = await withSimCAS(db, roomId, (s) => injectFault(s, faultName));
+  } catch (e) {
+    // Very unlikely (needs 3 lost races in a row) — rethrow as StitchError
+    if (e instanceof StitchError) throw e;
+    throw new StitchError('Room is busy, retry the fault injection', 503);
+  }
   return deviceSummary(sim);
 }
 

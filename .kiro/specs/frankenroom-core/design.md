@@ -14,6 +14,9 @@
 - `events(id INTEGER PK AUTOINCREMENT, room, ts, source, kind, actor, body, data TEXT JSON)` index on `(room, id)`
 - `proposals(id TEXT PK, room, created_at, by_source, by_actor, action TEXT, target, params TEXT JSON, rationale, status ['pending','approved','denied'], decided_by, decided_at)`
 
+### Concurrency (Req 7)
+Every write to `rooms.sim` is a compare-and-swap: `UPDATE rooms SET sim=? WHERE id=? AND sim=<json read>` (tick also guards `last_tick`). On `changes = 0` the writer re-reads and re-applies its pure transform (`injectFault`, `applyCommand`, `step`), max 3 attempts. The db adapter exposes `runMeta()` returning `{changes}` (D1 `meta.changes`, node:sqlite `changes`).
+
 ## RoomEvent
 ```js
 { id, room, ts, source: 'human'|'agent'|'mcp'|'a2a'|'ticket'|'sensor'|'warden'|'system',

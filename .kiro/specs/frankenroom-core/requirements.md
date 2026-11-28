@@ -50,3 +50,9 @@ Frankenroom stitches humans, AI agents (MCP, A2A), enterprise ticket webhooks an
 3. Operators SHALL be able to inject a fault (`door_ajar`, `compressor_fail`). WHEN an approved actuator command arrives THEN the simulation SHALL respond physically (temperature recovers). A `boost_compressor` command SHALL auto-off once the temperature recovers to within 2 °C of the setpoint and no fault is active.
 4. The simulation SHALL be deterministic for a given state and elapsed time. With door closed, no fault and normal load (0.55) the freezer SHALL hold equilibrium at the −80 °C setpoint; under `compressor_fail` (no backup) it SHALL warm at the 0.03 °C/s failure rate.
 5. The `door.open` anomaly SHALL fire only after the door has been open for at least 60 simulated seconds, and SHALL reset its timer when the door closes before that.
+
+## Requirement 7: Concurrent writers never lose device state
+**User story:** As an operator, when I inject a fault or approve a command while browsers are ticking the simulator, my change must stick.
+1. WHEN a fault injection or device command is written while a tick is in flight THEN the system SHALL preserve the fault/command and apply the tick on top of it.
+2. WHEN two clients tick the same room concurrently THEN the system SHALL advance the simulator once and insert one set of signal events; the losing tick SHALL return `ticked: false`.
+3. IF a writer loses the race 3 times in a row THEN the system SHALL return HTTP 503 (fault/command) or `ticked: false` (tick) rather than overwrite state.
