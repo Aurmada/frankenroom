@@ -1,0 +1,58 @@
+# Design: Frankenroom core
+
+## Overview
+```
+ SenML devices ─┐                         ┌─> browser room UI (poll /events)
+ Jira/SNOW/PD ──┤   stitches (pure)       │
+ MCP clients ───┼─> normalise ─> engine ──┼─> D1 events / proposals / devices
+ A2A agents ────┤                  │      │
+ Humans (UI) ───┘                  └─> rules ─> anomaly ─> Warden ─> proposal ─> human decision ─> actuation
+```
+
+## Data model (D1)
+- `rooms(id TEXT PK, name, created_at, sim TEXT JSON, last_tick INTEGER, warden_at INTEGER)`
+- `events(id INTEGER PK AUTOINCREMENT, room, ts, source, kind, actor, body, data TEXT JSON)` index on `(room, id)`
+- `proposals(id TEXT PK, room, created_at, by_source, by_actor, action TEXT, target, params TEXT JSON, rationale, status ['pending','approved','denied'], decided_by, decided_at)`
+
+## RoomEvent
+```js
+{ id, room, ts, source: 'human'|'agent'|'mcp'|'a2a'|'ticket'|'sensor'|'warden'|'system',
+  kind: 'message'|'signal'|'anomaly'|'ticket'|'proposal'|'decision'|'action',
+  actor, body, data }
+```
+`validate(e)` returns `{ ok, errors[] }`; `sanitize(e)` enforces caps (Req 1.3–1.4).
+
+## Stitches
+| Stitch | Input | Output |
+|---|---|---|
+| `senml.parse(pack)` | RFC 8428 array | `signal` events `{name,value,unit,time}` |
+| `tickets.parse(body)` | Jira / ServiceNow / PagerDuty | `ticket` event `{system,key,summary,priority,status,url}` |
+| `mcp.handle(req, ctx)` | JSON-RPC 2.0 | JSON-RPC response; side effects via `ctx` |
+| `a2a.handle(req, ctx)` | JSON-RPC `message/send` | A2A `Task` (state `completed`) |
+
+Stitches throw `StitchError(message, status=400)` on bad input.
+
+## Simulator (`sim.js`)
+State `{ temp, door, load, fault, setpoint:-80, t }`. `step(state, dtSeconds)`:
+- heat leak per second: base 0.004 °C; door open +0.06; compressor fail removes cooling.
+- cooling: `load * 0.05 * (temp - setpoint)/10`, load moves toward target 0.55 (1.0 if `boost`).
+- `toSenML(state, baseName)` emits a pack with `bn: "urn:dev:freezer-07:"`.
+Commands: `close_door`, `boost_compressor`, `switch_backup_compressor`, `reset`.
+
+## Rules (`rules.js`)
+Thresholds: `freezer.temp > -70` warn, `> -60` critical; `door.open == 1 for > 60 s` warn; `compressor.load >= 0.98` warn. Hysteresis state is kept in `rooms.sim.alarms`.
+
+## API (single router `functions/api/[[route]].js`)
+- `POST /api/rooms` create · `GET /api/rooms/:id` state
+- `GET /api/rooms/:id/events?after=N`
+- `POST /api/rooms/:id/messages` human message
+- `POST /api/rooms/:id/tick` advance sim · `POST /api/rooms/:id/fault`
+- `POST /api/rooms/:id/senml` · `POST /api/rooms/:id/webhooks/ticket`
+- `POST /api/rooms/:id/mcp` · `POST /api/rooms/:id/a2a` · `GET /api/rooms/:id/a2a/agent-card.json`
+- `POST /api/rooms/:id/proposals/:pid/decision` `{ decision: 'approve'|'deny', by }`
+
+## Error handling
+`StitchError` → 400 JSON `{ error }`. Unknown room → 404. Everything else → 500 with a generic message; details logged.
+
+## Testing strategy
+Unit tests per stitch with fixtures; property-based tests (fast-check) for: stitches never throw non-StitchError on arbitrary JSON; every emitted event validates; SenML base-field resolution is order-independent; simulator temperature is monotone non-increasing after `close_door` + `boost_compressor` from any warm state; hysteresis never emits two consecutive anomalies for one sensor without a recovery between them.

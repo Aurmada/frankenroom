@@ -1,0 +1,19 @@
+{
+  "name": "frankenroom",
+  "version": "1.0.0",
+  "description": "Frankenroom: one live room stitching AI agents (MCP + A2A), humans, enterprise ticket webhooks and IoT sensor streams (SenML). A Rooms by Aurmada experiment for Kiroween 2026.",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node --experimental-sqlite --no-warnings --test test/",
+    "dev": "wrangler pages dev --port 8788",
+    "db:local": "wrangler d1 migrations apply frankenroom-db --local",
+    "deploy": "wrangler d1 migrations apply frankenroom-db --remote && wrangler pages deploy public --project-name frankenroom --branch main"
+  },
+  "devDependencies": {
+    "fast-check": "^3.23.0",
+    "wrangler": "^4.0.0"
+  },
+  "engines": { "node": ">=22.5" }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "stitcher",
+  "description": "Implements Frankenroom spec tasks one at a time: reads the spec and steering, writes pure protocol stitches and their property-based tests, and keeps the test suite green.",
+  "prompt": "You are the Stitcher, the build agent for Frankenroom. Work strictly from the specs in .kiro/specs and follow every rule in .kiro/steering. Implement exactly the task you are given, nothing more. Every stitch is a pure function with a fixture and a fast-check property test. After writing code, run `npm test` and fix failures before you finish. When a task is done, tick its checkbox in the matching tasks.md.",
+  "tools": ["*"],
+  "allowedTools": ["fs_read", "fs_write", "execute_bash", "read", "write", "shell"],
+  "resources": [
+    "file://.kiro/steering/**/*.md",
+    "file://.kiro/specs/**/*.md",
+    "file://README.md"
+  ],
+  "hooks": {
+    "agentSpawn": [
+      { "command": "git status --short && echo '--- open tasks ---' && grep -rn '\\- \\[ \\]' .kiro/specs/*/tasks.md | head -20" }
+    ],
+    "postToolUse": [
+      { "matcher": "fs_write", "command": "node --test test/ 2>&1 | tail -6" }
+    ],
+    "stop": [
+      { "command": "node --test test/ 2>&1 | grep -E '^# (pass|fail)'" }
+    ]
+  }
+}

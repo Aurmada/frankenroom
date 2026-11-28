@@ -1,0 +1,14 @@
+{
+  "enabled": true,
+  "name": "Keep curl docs in sync",
+  "description": "When the API router changes, regenerate the endpoint table and curl examples in README.md and the stitch panel in public/app.js.",
+  "version": "1",
+  "when": {
+    "type": "fileEdited",
+    "patterns": ["functions/api/**/*.js"]
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "The API router changed. Update the 'Endpoints' table and curl examples in README.md and the STITCHES list in public/app.js so every route is documented with a working curl command against https://frankenroom.pages.dev. Do not invent routes that are not in the router."
+  }
+}

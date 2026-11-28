@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "frankenroom-lab": {
+      "url": "https://frankenroom.pages.dev/api/rooms/lab/mcp",
+      "disabled": true,
+      "autoApprove": ["read_room", "get_sensor_state"]
+    }
+  }
+}

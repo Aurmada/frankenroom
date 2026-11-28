@@ -1,0 +1,14 @@
+{
+  "enabled": true,
+  "name": "Run tests on save",
+  "description": "Run the unit and property-based test suite whenever engine or rules code is saved.",
+  "version": "1",
+  "when": {
+    "type": "fileEdited",
+    "patterns": ["src/**/*.js", "test/**/*.js"]
+  },
+  "then": {
+    "type": "runCommand",
+    "command": "npm test"
+  }
+}

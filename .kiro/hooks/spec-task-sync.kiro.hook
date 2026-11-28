@@ -1,0 +1,14 @@
+{
+  "enabled": true,
+  "name": "Spec task sync",
+  "description": "When a requirements.md changes, update design.md and tasks.md in the same spec so new acceptance criteria get a design note and an implementation task.",
+  "version": "1",
+  "when": {
+    "type": "fileEdited",
+    "patterns": [".kiro/specs/*/requirements.md"]
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "Requirements changed in this spec. For every acceptance criterion that has no design note or task, add one to design.md and tasks.md, referencing the requirement number. Do not remove completed tasks."
+  }
+}

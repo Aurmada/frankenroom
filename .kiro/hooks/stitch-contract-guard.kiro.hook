@@ -1,0 +1,14 @@
+{
+  "enabled": true,
+  "name": "Stitch contract guard",
+  "description": "When a protocol stitch changes, make sure it is still pure, rejects bad input with StitchError, and has a fixture plus a fast-check property test.",
+  "version": "1",
+  "when": {
+    "type": "fileEdited",
+    "patterns": ["src/stitches/*.js"]
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "A stitch in src/stitches changed. Check it against .kiro/steering/tech.md: (1) no I/O inside the stitch, (2) malformed input throws StitchError only, (3) a fixture exists in fixtures/ and a property test in test/ covers 'never throws non-StitchError on arbitrary JSON' and 'every emitted event validates'. Add whatever is missing, then run npm test."
+  }
+}
