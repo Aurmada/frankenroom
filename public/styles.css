@@ -1017,6 +1017,8 @@ footer a:hover, footer a:focus-visible {
     flex-direction: column;
     overflow: visible;
   }
+  #main-layout > * { flex-shrink: 0; }
+  #right-panel { overflow: visible; max-height: none; height: auto; }
 
   #room-panel {
     /* Header is ~60 px; the room fills the rest of the first screen so the
