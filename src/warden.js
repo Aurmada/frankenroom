@@ -47,22 +47,29 @@ function fmt(v) {
 /**
  * Extract the first JSON object from arbitrary model output and validate
  * proposals against the allow-list. Never throws.
- * @param {string} raw   - raw model output
+ * Accepts string, already-parsed object (Workers AI response_format: json_object returns
+ * an object directly), or anything else (coerced to string).
+ * @param {string|object} raw   - raw model output
  * @param {object} [pendingActions] - Set/array of action names already pending in the room
  * @returns {{ say: string, proposals: Array<{action,target,params,rationale}> } | null}
  */
 export function parseWardenJSON(raw, pendingActions = new Set()) {
   try {
-    const text = typeof raw === 'string' ? raw : String(raw ?? '');
-    const start = text.indexOf('{');
-    const end = text.lastIndexOf('}');
-    if (start === -1 || end === -1 || end <= start) return null;
-    const candidate = text.slice(start, end + 1);
     let obj;
-    try {
-      obj = JSON.parse(candidate);
-    } catch {
-      return null;
+    if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
+      // Workers AI with response_format: json_object returns the object directly
+      obj = raw;
+    } else {
+      const text = typeof raw === 'string' ? raw : JSON.stringify(raw) ?? '';
+      const start = text.indexOf('{');
+      const end = text.lastIndexOf('}');
+      if (start === -1 || end === -1 || end <= start) return null;
+      const candidate = text.slice(start, end + 1);
+      try {
+        obj = JSON.parse(candidate);
+      } catch {
+        return null;
+      }
     }
     if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
 
@@ -236,15 +243,12 @@ export async function think({ events, device, pendingActions, model, timeoutMs =
   const pending = pendingActions instanceof Set ? pendingActions : new Set(pendingActions ?? []);
 
   if (typeof model === 'function') {
+    let raw;
     try {
       const messages = buildMessages(buildContext(events, device));
-      const raw = await withTimeout(model(messages), timeoutMs);
-      const parsed = parseWardenJSON(raw, pending);
-      if (parsed && (parsed.proposals.length > 0 || parsed.say)) {
-        return { ...parsed, used: 'model' };
-      }
+      raw = await withTimeout(model(messages), timeoutMs);
     } catch (e) {
-      // fall through to the playbook
+      // Model unavailable or timed out
       const result = playbook(events, device, pending);
       return {
         ...result,
@@ -253,6 +257,19 @@ export async function think({ events, device, pendingActions, model, timeoutMs =
         error: e instanceof Error ? e.message : String(e),
       };
     }
+
+    const parsed = parseWardenJSON(raw, pending);
+    if (parsed && (parsed.proposals.length > 0 || parsed.say)) {
+      return { ...parsed, used: 'model' };
+    }
+
+    // Model returned output we could not parse or produced no valid proposals
+    const result = playbook(events, device, pending);
+    return {
+      ...result,
+      used: 'playbook',
+      error: 'model output was not valid Warden JSON',
+    };
   }
 
   const result = playbook(events, device, pending);

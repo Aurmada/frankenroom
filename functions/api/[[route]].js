@@ -78,7 +78,18 @@ function makeWardenThink(env) {
           max_tokens: 300,
           response_format: { type: 'json_object' },
         });
-        return result?.response ?? JSON.stringify(result) ?? '';
+        // Workers AI with response_format: json_object may return:
+        //   - result.response as a pre-parsed object (most common)
+        //   - result.response as a string
+        //   - result.choices[0].message.content as a string (OpenAI-compat format)
+        // parseWardenJSON accepts an object directly, so pass it through without coercing.
+        if (result?.response !== undefined && result.response !== null) {
+          return result.response; // may be object or string — both handled by parseWardenJSON
+        }
+        const content = result?.choices?.[0]?.message?.content;
+        if (content !== undefined && content !== null) return content;
+        // Last resort: stringify the whole result
+        return JSON.stringify(result) ?? '';
       };
     }
 

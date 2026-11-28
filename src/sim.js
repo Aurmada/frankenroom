@@ -18,9 +18,15 @@ export function initial() {
 
 const HEAT_BASE = 0.004;       // °C/s base heat leak
 const HEAT_DOOR = 0.06;        // extra °C/s when door is open
+const HEAT_FAIL = 0.03;        // extra °C/s when compressor_fail (warming from no cooling)
 const LOAD_NORMAL = 0.55;      // normal target load
 const LOAD_BOOST  = 1.0;       // boosted target load
 const LOAD_RATE   = 0.05;      // how fast load moves toward target per second
+
+// Equilibrium offset so cooling = heat leak at load=0.55, temp=-80, door closed:
+//   HEAT_BASE = 0.004; cooling = 0.55 * 0.05 * (temp - setpoint + K) / 10
+//   At equilibrium: 0.55 * 0.05 * K / 10 = 0.004  → K = 0.004*10/(0.55*0.05) ≈ 1.4545
+const COOLING_OFFSET = 0.004 * 10 / (LOAD_NORMAL * 0.05); // ≈ 1.4545
 
 /**
  * Advance the simulation by dtSeconds.
@@ -34,7 +40,7 @@ export function step(state, dtSeconds) {
   let { temp, door, load, fault, setpoint, t, boost, backup } = state;
 
   // Heat leak
-  const heatLeak = HEAT_BASE + (door ? HEAT_DOOR : 0);
+  const heatLeak = HEAT_BASE + (door ? HEAT_DOOR : 0) + (fault === 'compressor_fail' && !backup ? HEAT_FAIL : 0);
 
   // Cooling: disabled when compressor_fail and no backup
   const coolingActive = fault !== 'compressor_fail' || backup;
@@ -43,6 +49,7 @@ export function step(state, dtSeconds) {
   // Euler integration over dtSeconds
   let newTemp = temp;
   let newLoad = load;
+  let newBoost = boost;
   let remaining = dtSeconds;
   const DT = 1; // integrate in 1-second steps for accuracy
 
@@ -54,8 +61,9 @@ export function step(state, dtSeconds) {
     newLoad = Math.max(0, Math.min(1, newLoad + loadDelta));
 
     // Cooling power: proportional to load and temperature differential
+    // Offset ensures equilibrium at setpoint with normal load
     const cooling = coolingActive
-      ? newLoad * 0.05 * (newTemp - setpoint) / 10
+      ? newLoad * 0.05 * (newTemp - setpoint + COOLING_OFFSET) / 10
       : 0;
 
     // dT = heat leak - cooling (per second × dt)
@@ -64,10 +72,16 @@ export function step(state, dtSeconds) {
     remaining -= dt;
   }
 
+  // Auto-disable boost once temperature has recovered to within 2 °C of setpoint
+  if (newBoost && newTemp <= setpoint + 2 && fault === null) {
+    newBoost = false;
+  }
+
   return {
     ...state,
     temp: newTemp,
     load: newLoad,
+    boost: newBoost,
     t: t + dtSeconds,
   };
 }

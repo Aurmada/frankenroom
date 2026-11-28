@@ -9,17 +9,19 @@ const PROTOCOL_VERSION = '0.3';
 // ---------- Agent card ----------
 /**
  * Build the A2A AgentCard for the given room.
- * @param {string} roomUrl  - Full URL of the room (e.g. https://frankenroom.pages.dev/api/rooms/lab)
+ * @param {string} roomUrl  - Full URL of the room REST base (e.g. https://frankenroom.pages.dev/api/rooms/lab)
  * @returns {object}
  */
 export function agentCard(roomUrl) {
+  // The A2A url must be the JSON-RPC endpoint (message/send target)
+  const a2aUrl = `${roomUrl}/a2a`;
   return {
     protocolVersion: PROTOCOL_VERSION,
     name: 'Frankenroom',
     description:
       'A live shared room stitching humans, AI agents (MCP, A2A), enterprise tickets and IoT sensors. ' +
       'Frankenroom — a Rooms by Aurmada experiment.',
-    url: roomUrl,
+    url: a2aUrl,
     preferredTransport: 'JSONRPC',
     version: '1.0.0',
     capabilities: {

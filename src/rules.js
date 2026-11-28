@@ -5,7 +5,12 @@
 import { makeEvent } from './event.js';
 
 // ---------- Thresholds ----------
-// Each rule: { sensor, test(value) -> severity|null, clearTest(value) -> boolean, kind }
+// Each rule: { sensor, test(value, alarms) -> boolean, clearTest(value) -> boolean, severity }
+// door.open is special: it fires only after DOOR_OPEN_SIMULATED_SECS of continuous open time.
+// The alarm state tracks `door_open_since` (simulated seconds) for the door rule.
+
+const DOOR_OPEN_THRESHOLD_SECS = 60; // simulated seconds
+
 const RULES = [
   {
     // freezer.temp warn: > -70 °C
@@ -22,11 +27,24 @@ const RULES = [
     clearTest: (v) => typeof v === 'number' && v <= -62, // 2 °C hysteresis band
   },
   {
-    // door.open warn: value == 1
+    // door.open warn: open for >= 60 simulated seconds
     sensor: 'door.open',
     severity: 'warn',
-    test:      (v) => v === 1 || v === true,
+    // test receives (value, alarms, simT) — simT is the current sim clock (seconds)
+    test:      (v, alarms, simT) => {
+      if (!(v === 1 || v === true)) return false;
+      const since = alarms['door.open:since'];
+      if (since === undefined) {
+        // Start tracking — record when door first opened (simT may be undefined → use 0)
+        alarms['door.open:since'] = typeof simT === 'number' ? simT : 0;
+        return false; // not yet past threshold
+      }
+      const elapsed = typeof simT === 'number' ? simT - since : 0;
+      return elapsed >= DOOR_OPEN_THRESHOLD_SECS;
+    },
     clearTest: (v) => v === 0 || v === false,
+    // Also clear the timer when door closes
+    onClear: (alarms) => { delete alarms['door.open:since']; },
   },
   {
     // compressor.load warn: >= 0.98
@@ -45,9 +63,10 @@ const RULES = [
  * @param {object[]} signalEvents - RoomEvent[] with kind:'signal'
  * @param {object}   alarms       - mutable alarm state { [sensor:severity]: 'active'|'clear' }
  * @param {string}   room
+ * @param {number}   [simT]       - current sim clock in simulated seconds (for door timer)
  * @returns {object[]} anomaly RoomEvent[]
  */
-export function detectAnomalies(signalEvents, alarms, room) {
+export function detectAnomalies(signalEvents, alarms, room, simT) {
   const anomalies = [];
 
   for (const event of signalEvents) {
@@ -64,9 +83,13 @@ export function detectAnomalies(signalEvents, alarms, room) {
       const alarmKey = `${name}:${rule.severity}`;
       const isActive = alarms[alarmKey] === 'active';
 
-      if (!isActive && rule.test(value)) {
+      if (!isActive && rule.test(value, alarms, simT)) {
         // Threshold crossed → emit anomaly, mark alarm active.
         alarms[alarmKey] = 'active';
+        // Clear door timer now that it's fired
+        if (rule.sensor === 'door.open') {
+          delete alarms['door.open:since'];
+        }
         anomalies.push(
           makeEvent({
             room,
@@ -86,6 +109,10 @@ export function detectAnomalies(signalEvents, alarms, room) {
       } else if (isActive && rule.clearTest(value)) {
         // Returned to normal → mark alarm cleared (no event, just hysteresis state).
         alarms[alarmKey] = 'clear';
+        if (rule.onClear) rule.onClear(alarms);
+      } else if (!isActive && rule.sensor === 'door.open' && (value === 0 || value === false)) {
+        // Door closed before threshold → reset the timer
+        delete alarms['door.open:since'];
       }
     }
   }

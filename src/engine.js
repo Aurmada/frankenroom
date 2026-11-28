@@ -26,7 +26,8 @@ CREATE TABLE IF NOT EXISTS rooms (
   created_at  INTEGER NOT NULL,
   sim         TEXT    NOT NULL DEFAULT '{}',
   last_tick   INTEGER NOT NULL DEFAULT 0,
-  warden_at   INTEGER NOT NULL DEFAULT 0
+  warden_at   INTEGER NOT NULL DEFAULT 0,
+  warden_json TEXT    NOT NULL DEFAULT '{}'
 );
 CREATE TABLE IF NOT EXISTS events (
   id      INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -79,13 +80,14 @@ export async function ensureRoom(db, roomId, name) {
     const now = Date.now();
     const initSim = simInitial();
     await db.run(
-      'INSERT INTO rooms (id, name, created_at, sim, last_tick, warden_at) VALUES (?, ?, ?, ?, ?, ?)',
+      'INSERT INTO rooms (id, name, created_at, sim, last_tick, warden_at, warden_json) VALUES (?, ?, ?, ?, ?, ?, ?)',
       roomId,
       name ?? roomId,
       now,
       JSON.stringify(initSim),
       0,
       0,
+      '{}',
     );
     // Seed the room with a system greeting
     await appendRaw(db, {
@@ -145,15 +147,31 @@ export async function append(db, { room, source, kind, actor, body, data, ts }, 
 
   // Wake the Warden when warranted (Req 1.1)
   if (wardenThink && shouldWakeWarden(event)) {
-    const roomRow = await db.first('SELECT warden_at FROM rooms WHERE id = ?', room);
-    const wardenAt = roomRow?.warden_at ?? 0;
+    const roomRow = await db.first('SELECT warden_at, warden_json FROM rooms WHERE id = ?', room);
     const now = Date.now();
     const isExplicit = isAtWarden(event);
     const debounceMs = 20_000;
 
-    if (isExplicit || (now - wardenAt) >= debounceMs) {
-      // Update warden_at before the async call so concurrent events don't double-wake
-      await db.run('UPDATE rooms SET warden_at = ? WHERE id = ?', now, room);
+    // Per-trigger debounce: each trigger kind (anomaly | ticket | mention) has its own timer
+    const triggerKind = isExplicit ? 'mention'
+      : event.kind === 'anomaly' ? 'anomaly'
+      : event.kind === 'ticket'  ? 'ticket'
+      : 'other';
+
+    let wardenJson = {};
+    try { wardenJson = JSON.parse(roomRow?.warden_json ?? '{}'); } catch {}
+
+    const lastWakeForTrigger = wardenJson[triggerKind] ?? 0;
+
+    if (isExplicit || (now - lastWakeForTrigger) >= debounceMs) {
+      // Update this trigger's debounce timestamp before the async call
+      wardenJson[triggerKind] = now;
+      await db.run(
+        'UPDATE rooms SET warden_at = ?, warden_json = ? WHERE id = ?',
+        now,
+        JSON.stringify(wardenJson),
+        room,
+      );
       try {
         await wardenThink(db, room);
       } catch (e) {
@@ -476,9 +494,13 @@ function describeSimState(sim) {
 
 // ── Sim tick ──────────────────────────────────────────────────────────────────
 
+// Simulated seconds per real second for the demo room
+const TIME_SCALE = 12;
+
 /**
  * Advance the simulation by real elapsed seconds (capped at 30 s per tick),
- * at most once per 2 s per room. Ingests SenML readings, runs rules,
+ * at most once per 2 s per room. The demo runs at TIME_SCALE=12 simulated
+ * seconds per real second. Ingests SenML readings, runs rules,
  * and trims old signal events to MAX_SIGNAL_EVENTS.
  * Returns { ticked, device }.
  */
@@ -493,8 +515,9 @@ export async function tick(db, roomId, wardenThink) {
     return { ticked: false, device: deviceSummary(sim) };
   }
 
-  const dtRaw = room.last_tick > 0 ? nowSec - room.last_tick : 1;
-  const dt = Math.min(dtRaw, 30);
+  const dtRealRaw = room.last_tick > 0 ? nowSec - room.last_tick : 1;
+  const dtReal = Math.min(dtRealRaw, 30); // cap at 30 real seconds per tick
+  const dt = dtReal * TIME_SCALE;         // convert to simulated seconds
 
   let sim = simState(room);
   sim = simStep(sim, dt);
@@ -537,9 +560,9 @@ export async function tick(db, roomId, wardenThink) {
     }
   }
 
-  // Run rules against signal events to detect anomalies
+  // Run rules against signal events to detect anomalies (pass simT for door timer)
   const alarms = getAlarms(sim);
-  const anomalies = detectAnomalies(signalEvents, alarms, roomId);
+  const anomalies = detectAnomalies(signalEvents, alarms, roomId, sim.t);
   // Persist updated alarm state
   sim = { ...sim, alarms };
   await db.run('UPDATE rooms SET sim = ? WHERE id = ?', JSON.stringify(sim), roomId);
@@ -569,12 +592,14 @@ function getAlarms(sim) {
 export function deviceSummary(sim) {
   if (!sim) sim = simInitial();
   return {
-    temp:     typeof sim.temp === 'number' ? sim.temp : -80,
-    door:     sim.door ?? 0,
-    load:     sim.load ?? 0.55,
-    fault:    sim.fault ?? null,
-    backup:   sim.backup ?? false,
-    power_kw: +(((sim.load ?? 0.55) * 2.2).toFixed(3)),
+    temp:       typeof sim.temp === 'number' ? sim.temp : -80,
+    door:       sim.door ?? 0,
+    load:       sim.load ?? 0.55,
+    fault:      sim.fault ?? null,
+    backup:     sim.backup ?? false,
+    boost:      sim.boost ?? false,
+    power_kw:   +(((sim.load ?? 0.55) * 2.2).toFixed(3)),
+    time_scale: TIME_SCALE,
   };
 }
 
