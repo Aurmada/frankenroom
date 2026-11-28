@@ -1,0 +1,96 @@
+[sandbox] Sandbox is off; network policy is not enforced by the local sandbox.
+I'll start by reading the existing code to understand what's already in place.
+[tool] List all files in the workspace
+[tool] status: InProgress
+[sandbox] Sandbox is off; network policy is not enforced by the local sandbox.
+[tool] status: InProgress
+[tool] status: Completed
+[tool] Read File
+[tool] status: InProgress
+[tool] status: Completed
+[tool] Read File
+[tool] status: InProgress
+[tool] status: Completed
+[tool] Read File
+[tool] status: InProgress
+[tool] status: Completed
+[tool] Read File
+[tool] status: InProgress
+[tool] status: Completed
+[tool] Read File
+[tool] status: InProgress
+[tool] status: Completed
+[tool] Read File
+[tool] status: InProgress
+[tool] Read File
+[tool] status: InProgress
+[tool] status: Completed
+[tool] status: Completed
+Now let me check the existing tests to understand the patterns used:
+[tool] Read File
+[tool] status: InProgress
+[tool] status: Completed
+[tool] Run existing tests to confirm baseline green
+[tool] status: InProgress
+[tool] status: InProgress
+[tool] status: Completed
+All 35 tests pass. Now I'll implement all four tasks in parallel. Let me write the files:
+[tool] Write File
+[tool] status: Pending
+[tool] status: Completed
+[tool] Write File
+[tool] status: Pending
+[tool] status: Completed
+Now let me write the MCP stitch:
+[tool] Write File
+[tool] status: Pending
+[tool] status: Completed
+Now the A2A stitch:
+[tool] Write File
+[tool] status: Pending
+[tool] status: Completed
+Now I'll write the fixtures and the tests. First, let me write the sim fixture:
+[tool] Write File
+[tool] status: Pending
+[tool] status: Completed
+[tool] Write File
+[tool] status: Pending
+[tool] status: Completed
+[tool] Write File
+[tool] status: Pending
+[tool] status: Completed
+Now write the sim+rules test:
+[tool] Write File
+[tool] status: Pending
+[tool] status: Completed
+Now the MCP + A2A tests:
+[tool] Write File
+[tool] status: Pending
+[tool] status: Completed
+[tool] Write File
+[tool] status: Pending
+[tool] status: Completed
+Now let's run the tests to see where we are:
+[tool] Run all tests
+[tool] status: InProgress
+[tool] status: InProgress
+[tool] status: Completed
+95/95 tests pass. Now tick the checkboxes in tasks.md:
+[tool] Replace in File
+[tool] status: Pending
+[tool] status: Completed
+All 95 tests pass and the checkboxes are ticked. Here's what was implemented:
+
+**Task 4 — Simulator and rules**
+
+- `src/sim.js`: pure, deterministic −80 °C freezer. `initial()` returns a fresh state; `step(state, dt)` does Euler integration (1-second sub-steps) with door heat-leak, compressor load tracking and cooling proportional to load × ΔT; `applyCommand()` handles `close_door`, `boost_compressor`, `switch_backup_compressor`, `reset`; `injectFault()` handles `door_ajar`, `compressor_fail`, `clear`; `toSenML()` emits a pack the SenML stitch already knows how to parse.
+
+- `src/rules.js`: `detectAnomalies(signalEvents, alarms, room)` checks four threshold rules (temp warn >−70, temp critical >−60, door open, compressor load ≥0.98). The `alarms` object is passed by reference so hysteresis state lives in `rooms.sim.alarms`. An alarm fires only once per crossing; it must clear the hysteresis band before it can fire again.
+
+- Tests cover: steady-state stability, door-open rise, compressor-fail rise, all commands, `toSenML` round-trip through the SenML stitch, all four anomaly rules, hysteresis re-fire after recovery, plus three property tests (recovery monotonicity, never two consecutive anomalies without recovery, determinism).
+
+**Task 5 — MCP + A2A stitches**
+
+- `src/stitches/mcp.js`: `handle(body, ctx)` follows the 2025-06-18 protocol. Supports `initialize`, `notifications/initialized`, `tools/list`, `tools/call` with all four tools (`read_room`, `post_message`, `get_sensor_state`, `propose_action`). Batch arrays supported; notifications return `null`; tool errors land in `{content, isError:true}` not the RPC error channel; correct JSON-RPC codes −32600/−32601/−32602.
+
+- `src/stitches/a2a.js`: `agentCard(roomUrl)` returns A2A 0.3 fields; `handle(body, ctx)` processes `message/send`, posts text parts into the room as `source:'a2a'`, and returns a `Task {id, contextId, kind:'task', status:{state:'completed', message}, artifacts}` with a device+events summary.

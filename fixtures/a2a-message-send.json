@@ -1,0 +1,15 @@
+{
+  "jsonrpc": "2.0",
+  "id": "task-001",
+  "method": "message/send",
+  "params": {
+    "id": "task-001",
+    "contextId": "ctx-001",
+    "message": {
+      "role": "nightshift-bot",
+      "parts": [
+        { "kind": "text", "text": "What is the current freezer-07 status?" }
+      ]
+    }
+  }
+}
