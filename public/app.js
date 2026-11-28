@@ -242,10 +242,16 @@ function renderEvent(ev) {
 }
 
 function updateSensorGroup(ev, timeline) {
-  // Merge the new reading into the shared group object
+  // Merge the new reading into the shared group object.
+  // The sensor name may be a full URN like 'urn:dev:freezer-07:freezer.temp';
+  // key the group by the suffix after the last ':' so lookups are consistent
+  // regardless of base name.
   const data = ev.data || {};
   if (data.name) {
-    state.sensorGroupData[data.name] = { value: data.value, unit: data.unit };
+    const key = data.name.includes(':')
+      ? data.name.slice(data.name.lastIndexOf(':') + 1)
+      : data.name;
+    state.sensorGroupData[key] = { value: data.value, unit: data.unit };
   }
 
   if (!state.sensorGroupEl || !timeline.contains(state.sensorGroupEl)) {

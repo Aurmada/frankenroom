@@ -157,8 +157,8 @@ test('property: base-field resolution is order-independent', () => {
     fc.property(
       fc.double({ noNaN: true, noDefaultInfinity: true, min: -200, max: 100 }),
       (temp) => {
-        const pack1 = [{ bn: 'dev:', bt: 1_000, bu: 'Cel', n: 'temp', v: temp }];
-        const pack2 = [{ bn: 'dev:', bt: 1_000, bu: 'Cel' }, { n: 'temp', v: temp }];
+        const pack1 = [{ bn: 'dev:', bt: 1_700_000_000, bu: 'Cel', n: 'temp', v: temp }];
+        const pack2 = [{ bn: 'dev:', bt: 1_700_000_000, bu: 'Cel' }, { n: 'temp', v: temp }];
         const e1 = parse(pack1, { room: ROOM })[0];
         const e2 = parse(pack2, { room: ROOM })[0];
         assert.equal(e1.data.name, e2.data.name);
@@ -167,4 +167,24 @@ test('property: base-field resolution is order-independent', () => {
     ),
     { numRuns: 300 }
   );
+});
+
+// ---- Timestamp tests ----
+
+test('senml: absolute bt (> 2020) uses epoch-based ts', () => {
+  const bt = 1_700_000_000; // well above MIN_EPOCH_S
+  const pack = [{ bn: 'dev:', bt, n: 'temp', v: -80 }];
+  const events = parse(pack, { room: ROOM });
+  assert.equal(events[0].ts, bt * 1000);
+});
+
+test('senml: simulated bt (< 2020) uses wall-clock ts, keeps sim_t in data', () => {
+  const before = Date.now();
+  const pack = [{ bn: 'urn:dev:freezer-07:', bt: 216, n: 'freezer.temp', v: -79 }];
+  const events = parse(pack, { room: ROOM });
+  const after = Date.now();
+  assert.ok(events[0].ts >= before && events[0].ts <= after,
+    `ts ${events[0].ts} should be wall-clock (${before}–${after})`);
+  assert.equal(events[0].data.sim_t, 216,
+    'sim_t should preserve the simulated time');
 });

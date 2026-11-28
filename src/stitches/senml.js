@@ -7,6 +7,9 @@ const MAX_RECORDS = 100;
 
 const VALUE_FIELDS = ['v', 'vs', 'vb', 'vd'];
 
+// Minimum Unix timestamp (seconds) considered a plausible wall-clock time (2020-01-01).
+const MIN_EPOCH_S = 1_577_836_800;
+
 function isNumber(x) {
   return typeof x === 'number' && Number.isFinite(x);
 }
@@ -90,12 +93,18 @@ export function parse(pack, { room, actor = 'device', baseName = '' } = {}) {
     }
     const scaled = isNumber(value.value) && isNumber(bv) ? value.value + bv : value.value;
 
+    // Keep the resolved SenML time as machine data, but store ts as wall clock
+    // unless the resolved time is a plausible absolute epoch (> 2020-01-01).
+    // The simulator emits bt = simulated seconds (small numbers like 216), which
+    // must never become the event timestamp — the UI would render "12:05 AM".
+    const ts = time >= MIN_EPOCH_S ? Math.round(time * 1000) : Date.now();
+
     events.push(
       makeEvent({
         room,
         source: 'sensor',
         kind: 'signal',
-        ts: Math.round(time > 0 ? time * 1000 : Date.now()),
+        ts,
         actor,
         body: `${fullName} = ${formatValue(scaled)}${unit ? ` ${unit}` : ''}`,
         data: {
@@ -103,6 +112,7 @@ export function parse(pack, { room, actor = 'device', baseName = '' } = {}) {
           value: scaled,
           unit: unit ?? null,
           time,
+          sim_t: time < MIN_EPOCH_S ? time : null,
         },
       })
     );

@@ -3,9 +3,10 @@
 // runs on Cloudflare D1 and node:sqlite in tests.
 //
 // db interface:
-//   all(sql, ...params)   -> Array of row objects
-//   first(sql, ...params) -> row object | null
-//   run(sql, ...params)   -> void
+//   all(sql, ...params)         -> Array of row objects
+//   first(sql, ...params)       -> row object | null
+//   run(sql, ...params)         -> void
+//   runMeta(sql, ...params)     -> { changes: number } (optional; falls back to run)
 
 import { makeEvent, sanitize, StitchError } from './event.js';
 import { initial as simInitial, step as simStep, applyCommand, injectFault, toSenML } from './sim.js';
@@ -69,18 +70,25 @@ function simState(room) {
 
 /**
  * Ensure the room exists, creating it with an initial sim state if needed.
+ * Race-safe: uses INSERT OR IGNORE so concurrent callers never produce a
+ * duplicate-key error. The greeting is seeded only when this call actually
+ * inserted the row (detected via db.runMeta or a re-select row-count check).
  * Returns the room row (always has .sim, .last_tick, .warden_at).
  */
 export async function ensureRoom(db, roomId, name) {
   if (!ROOM_ID_RE.test(roomId)) {
     throw new StitchError(`Invalid room id: "${roomId}"`, 400);
   }
-  let room = await db.first('SELECT * FROM rooms WHERE id = ?', roomId);
-  if (!room) {
-    const now = Date.now();
-    const initSim = simInitial();
-    await db.run(
-      'INSERT INTO rooms (id, name, created_at, sim, last_tick, warden_at, warden_json) VALUES (?, ?, ?, ?, ?, ?, ?)',
+
+  const now = Date.now();
+  const initSim = simInitial();
+
+  // INSERT OR IGNORE is idempotent: second call does nothing (changes = 0).
+  // Use runMeta when available (node:sqlite adapter exposes it); fall back to run.
+  let inserted = false;
+  if (typeof db.runMeta === 'function') {
+    const meta = await db.runMeta(
+      'INSERT OR IGNORE INTO rooms (id, name, created_at, sim, last_tick, warden_at, warden_json) VALUES (?, ?, ?, ?, ?, ?, ?)',
       roomId,
       name ?? roomId,
       now,
@@ -89,7 +97,29 @@ export async function ensureRoom(db, roomId, name) {
       0,
       '{}',
     );
-    // Seed the room with a system greeting
+    inserted = (meta?.changes ?? 0) > 0;
+  } else {
+    // Fallback: check whether the row already exists before inserting.
+    const existing = await db.first('SELECT id FROM rooms WHERE id = ?', roomId);
+    if (!existing) {
+      await db.run(
+        'INSERT OR IGNORE INTO rooms (id, name, created_at, sim, last_tick, warden_at, warden_json) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        roomId,
+        name ?? roomId,
+        now,
+        JSON.stringify(initSim),
+        0,
+        0,
+        '{}',
+      );
+      // Confirm we actually inserted (another concurrent caller may have beaten us).
+      const after = await db.first('SELECT created_at FROM rooms WHERE id = ?', roomId);
+      inserted = after?.created_at === now;
+    }
+  }
+
+  if (inserted) {
+    // Seed the room with a system greeting only on the first insert.
     await appendRaw(db, {
       room: roomId,
       source: 'system',
@@ -98,9 +128,9 @@ export async function ensureRoom(db, roomId, name) {
       body: `Room "${roomId}" is alive. Frankenroom — a Rooms by Aurmada experiment.`,
       data: {},
     });
-    room = await db.first('SELECT * FROM rooms WHERE id = ?', roomId);
   }
-  return room;
+
+  return db.first('SELECT * FROM rooms WHERE id = ?', roomId);
 }
 
 /** Get room or throw 404. */

@@ -1,0 +1,176 @@
+[sandbox] Sandbox is off; network policy is not enforced by the local sandbox.
+[tool] Survey project structure
+[tool] status: InProgress
+[sandbox] Sandbox is off; network policy is not enforced by the local sandbox.
+[tool] status: InProgress
+[tool] status: Completed
+[tool] List all non-git files
+[tool] status: InProgress
+[tool] status: InProgress
+[tool] status: Completed
+[tool] Read File
+[tool] status: InProgress
+[tool] status: Completed
+[tool] Read File
+[tool] status: InProgress
+[tool] status: Completed
+[tool] Read File
+[tool] status: InProgress
+[tool] status: Completed
+Now let me read the app.js and the test files:
+[tool] Read File
+[tool] status: InProgress
+[tool] status: Completed
+[tool] Read File
+[tool] status: InProgress
+[tool] status: Completed
+[tool] Read File
+[tool] status: InProgress
+[tool] List tests and spec dirs
+[tool] status: InProgress
+[tool] status: InProgress
+[tool] status: Completed
+[tool] status: Completed
+[tool] Read File
+[tool] status: InProgress
+[tool] status: Completed
+[tool] Read File
+[tool] status: InProgress
+[tool] status: Completed
+[tool] Read File
+[tool] status: InProgress
+[tool] status: Completed
+[tool] Read File
+[tool] status: InProgress
+[tool] status: Completed
+[tool] Run current tests to get baseline
+[tool] status: InProgress
+[tool] status: InProgress
+[tool] status: Completed
+Good — baseline is 144 tests, all passing. Now I have all the context I need. Let me work through all four fixes systematically:
+[tool] Read File
+[tool] status: InProgress
+[tool] status: Completed
+Now I have everything I need. Let me implement all four fixes:
+
+**Fix 1: `ensureRoom` race condition** — use `INSERT OR IGNORE` + check `meta.changes`
+[tool] Replace in File
+[tool] status: Pending
+[tool] status: Completed
+[tool] Replace in File
+[tool] status: Pending
+[tool] status: Completed
+Now let me check the D1 adapter in the router to make sure `runMeta` can be supported there:
+[tool] Find D1 db adapter in router
+[tool] status: InProgress
+[tool] status: InProgress
+[tool] status: Completed
+[tool] Read File
+[tool] status: InProgress
+[tool] status: Completed
+I need to add `runMeta` to the D1 adapter so it can detect actual inserts:
+[tool] Replace in File
+[tool] status: Pending
+[tool] status: Completed
+Now update the `makeDb` helper in `engine.test.js` to expose `runMeta` using the node:sqlite result:
+[tool] Replace in File
+[tool] status: Pending
+[tool] status: Completed
+Now add the concurrent `ensureRoom` test:
+[tool] Replace in File
+[tool] status: Pending
+[tool] status: Completed
+**Fix 2: Sensor event timestamps** — SenML `ts` should be wall-clock `Date.now()`, keeping simulated time in `data.time`. The sim's `toSenML` uses `state.t` as `bt`; that's a small simulated second value (e.g. 216), not a valid epoch. Fix in `senml.js`:
+
+The year-2020 epoch threshold: `new Date('2020-01-01').getTime() / 1000 = 1577836800`. So any `bt` or `t` > ~1.578e9 is a plausible real epoch.
+[tool] Replace in File
+[tool] status: Pending
+[tool] status: Completed
+[tool] Replace in File
+[tool] status: Pending
+[tool] status: Completed
+The existing test `'senml: timestamp resolved with base time (bt)'` checks `events[0].ts === 1700000000 * 1000` — the fixture uses `bt: 1700000000` which is well above `MIN_EPOCH_S`, so that test stays correct.
+
+Now update the existing test that checks `ts` from sim tick (which uses small `bt`) — but actually the senml.test.js uses an absolute `bt=1700000000` fixture so those tests still pass. We also need to update the anomaly timestamp propagation. The anomalies currently use `ts: event.ts` (the signal event's ts). Since we now store signal events with wall-clock `ts`, anomalies will also get wall-clock `ts`. That's correct.
+
+Now add a test for the timestamp fix in `senml.test.js`:
+[tool] Replace in File
+[tool] status: Pending
+[tool] status: Completed
+The existing test `'senml: timestamp resolved with base time (bt)'` uses the fixture with `bt: 1700000000`. That's a valid epoch, so it will still compute `events[0].ts = 1700000000 * 1000`. ✓
+
+**Fix 3: `renderSensorGroupData` — key by suffix after last `:`**
+[tool] Replace in File
+[tool] status: Pending
+[tool] status: Completed
+**Fix 4: Human-readable anomaly bodies in `src/rules.js`**
+
+The bodies need to be human-readable. I need to identify the sensor suffix from a potentially fully qualified name, extract the numeric value and emit context-aware messages:
+[tool] Replace in File
+[tool] status: Pending
+[tool] status: Completed
+Now add `buildAnomalyBody` function and update `formatValue` at the bottom of `rules.js`:
+[tool] Replace in File
+[tool] status: Pending
+[tool] status: Completed
+Now check whether any test asserts on the old anomaly body text. Let me search:
+[tool] Find assertions on anomaly body text
+[tool] status: InProgress
+[tool] status: InProgress
+[tool] status: Completed
+No tests assert on the specific old body text. The `warden.test.js` uses a custom `body: \`${sensorName} crossed threshold\`` that's just test fixture data, not checking the rules output. Good.
+
+Now let me also check the warden tests reference any anomaly bodies:
+[tool] Check warden test anomaly/body references
+[tool] status: InProgress
+[tool] status: InProgress
+[tool] status: Completed
+Now let me add tests for the new human-readable anomaly bodies, and update the rules test in `sim.test.js`:
+[tool] Replace in File
+[tool] status: Pending
+[tool] status: Completed
+Now let me check the door anomaly in the engine tick — the sim path passes `simT` and the signal `ts` is now wall clock. Let me also add a wall-clock ts test for tick-produced events in engine.test.js. First check package.json for test infra:
+[tool] Check package.json and fixtures
+[tool] status: InProgress
+[tool] status: InProgress
+[tool] status: Completed
+Now add an engine-level test for wall-clock timestamps from tick-produced signals:
+[tool] Replace in File
+[tool] status: Pending
+[tool] status: Completed
+Now run the tests to see if everything passes:
+[tool] Run full test suite
+[tool] status: InProgress
+[tool] status: InProgress
+[tool] status: Completed
+All 152 tests pass. Now let me verify the router's `/senml` handler passes the events through with their `ts`, and check `makeEvent` respects a provided `ts`:
+[tool] Check senml route and makeEvent ts handling
+[tool] status: InProgress
+[tool] status: InProgress
+[tool] status: Completed
+The router passes whole events to `append`, so `ts` flows through. All four fixes are in place. Now update the spec docs:
+[tool] Inspect spec files
+[tool] status: InProgress
+[tool] status: InProgress
+[tool] status: Completed
+[tool] Replace in File
+[tool] status: Pending
+[tool] status: Completed
+Final test run to confirm:
+[tool] Final test run summary
+[tool] status: InProgress
+[tool] status: InProgress
+[tool] status: Completed
+**152 tests, 0 failures.** Here's what was done for each defect:
+
+**Fix 1 — ensureRoom race (engine.js + functions router):**
+Changed `INSERT INTO` to `INSERT OR IGNORE` and introduced a `runMeta` method on the db adapter that returns `{ changes }`. The greeting is seeded only when `changes > 0` (meaning this call actually created the row). The fallback path for adapters without `runMeta` reads the row before attempting the insert. Added `runMeta` to the node:sqlite test adapter and the D1 wrangler adapter. New test: `Promise.all` of two concurrent `ensureRoom` calls on the same id produces exactly one room row and one greeting.
+
+**Fix 2 — Sensor event timestamps (senml.js):**
+Events from the simulator have `bt = state.t` (small simulated seconds like 216). The stitch now checks whether the resolved `time` is `>= MIN_EPOCH_S` (2020-01-01). If yes, it's a real absolute epoch and `ts = time * 1000`. If no, it's a simulated clock value and `ts = Date.now()`. The simulated time is preserved in `data.sim_t`. New tests in `senml.test.js` and `engine.test.js` verify both branches.
+
+**Fix 3 — Sensor group row keys (app.js):**
+`updateSensorGroup` now extracts the suffix after the last `:` from `data.name` before writing to `state.sensorGroupData`. So `urn:dev:freezer-07:freezer.temp` → key `freezer.temp`, matching what `renderSensorGroupData` looks up.
+
+**Fix 4 — Human-readable anomaly bodies (rules.js):**
+Added `buildAnomalyBody(sensorKey, severity, value)` that produces messages like `"Freezer 07 temperature -69.5 °C crossed the warn threshold (-70 °C)"`, `"Freezer 07 door has been open for over 60 s"`, and `"Freezer 07 compressor load 99% crossed the warn threshold (98%)"`. Machine fields (raw name, value, severity) remain in `data`. Four new tests in `sim.test.js` assert on the exact human-readable strings.

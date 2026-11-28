@@ -97,7 +97,7 @@ export function detectAnomalies(signalEvents, alarms, room, simT) {
             kind: 'anomaly',
             ts: event.ts,
             actor: event.actor ?? 'sensor',
-            body: `${name} crossed ${rule.severity} threshold (value: ${formatValue(value)})`,
+            body: buildAnomalyBody(rule.sensor, rule.severity, value),
             data: {
               sensor: name,
               value,
@@ -123,4 +123,28 @@ export function detectAnomalies(signalEvents, alarms, room, simT) {
 function formatValue(v) {
   if (typeof v === 'number') return v.toFixed(2);
   return String(v);
+}
+
+/**
+ * Build a human-readable anomaly body.
+ * Machine fields (sensor name, raw value, threshold) remain in `data`.
+ */
+function buildAnomalyBody(sensorKey, severity, value) {
+  switch (sensorKey) {
+    case 'freezer.temp': {
+      const tempStr = typeof value === 'number' ? value.toFixed(1) : String(value);
+      const threshold = severity === 'critical' ? '-60 °C' : '-70 °C';
+      return `Freezer 07 temperature ${tempStr} °C crossed the ${severity} threshold (${threshold})`;
+    }
+    case 'door.open':
+      return `Freezer 07 door has been open for over 60 s`;
+    case 'compressor.load': {
+      const pct = typeof value === 'number' ? (value * 100).toFixed(0) : String(value);
+      return `Freezer 07 compressor load ${pct}% crossed the ${severity} threshold (98%)`;
+    }
+    default: {
+      const valStr = typeof value === 'number' ? value.toFixed(2) : String(value);
+      return `${sensorKey} crossed ${severity} threshold (value: ${valStr})`;
+    }
+  }
 }

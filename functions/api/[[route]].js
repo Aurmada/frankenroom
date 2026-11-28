@@ -43,6 +43,12 @@ function wrapD1(D1) {
       const bound = params.length ? stmt.bind(...params) : stmt;
       await bound.run();
     },
+    runMeta: async (sql, ...params) => {
+      const stmt = D1.prepare(sql);
+      const bound = params.length ? stmt.bind(...params) : stmt;
+      const result = await bound.run();
+      return { changes: result.meta?.changes ?? 0 };
+    },
   };
 }
 

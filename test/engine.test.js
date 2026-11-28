@@ -43,6 +43,11 @@ function makeDb() {
       params.length ? stmt.run(...params) : stmt.run();
       return Promise.resolve();
     },
+    runMeta: (sql, ...params) => {
+      const stmt = raw.prepare(sql);
+      const result = params.length ? stmt.run(...params) : stmt.run();
+      return Promise.resolve({ changes: result?.changes ?? 0 });
+    },
   };
 }
 
@@ -56,6 +61,26 @@ describe('engine — room lifecycle', () => {
     // Calling again should not throw
     const room2 = await ensureRoom(db, 'test-room');
     assert.equal(room2.id, 'test-room');
+  });
+
+  test('ensureRoom is idempotent under concurrent callers (race-safe)', async () => {
+    const db = makeDb();
+    // Fire two concurrent calls — neither should throw, exactly one row should exist,
+    // and exactly one greeting event should be in the events table.
+    const [r1, r2] = await Promise.all([
+      ensureRoom(db, 'race-room'),
+      ensureRoom(db, 'race-room'),
+    ]);
+    assert.equal(r1.id, 'race-room');
+    assert.equal(r2.id, 'race-room');
+
+    const rows = await db.all("SELECT id FROM rooms WHERE id = 'race-room'");
+    assert.equal(rows.length, 1, 'exactly one room row');
+
+    const greetings = await db.all(
+      "SELECT id FROM events WHERE room = 'race-room' AND source = 'system' AND kind = 'message'",
+    );
+    assert.equal(greetings.length, 1, 'exactly one greeting event');
   });
 
   test('ensureRoom rejects invalid room ids', async () => {
@@ -116,6 +141,25 @@ describe('engine — SenML in → anomaly', () => {
     const signals = all.filter((e) => e.kind === 'signal');
     assert.ok(signals.length >= 1);
     assert.equal(signals[0].source, 'sensor');
+  });
+
+  test('signal events from tick have wall-clock ts (not simulated seconds)', async () => {
+    const db = makeDb();
+    await ensureRoom(db, 'lab');
+    const before = Date.now();
+    await tick(db, 'lab');
+    const after = Date.now();
+
+    const all = await getEvents(db, 'lab', 0);
+    const signals = all.filter((e) => e.kind === 'signal');
+    assert.ok(signals.length >= 1, 'tick should produce signal events');
+    // Every signal ts must be a plausible wall-clock millisecond
+    for (const sig of signals) {
+      assert.ok(
+        sig.ts >= before - 100 && sig.ts <= after + 100,
+        `signal ts ${sig.ts} should be wall-clock (${before}–${after})`,
+      );
+    }
   });
 
   test('anomaly is emitted for temp above warn threshold', () => {

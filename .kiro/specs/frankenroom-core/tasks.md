@@ -31,3 +31,8 @@
   - [x] 7.3 Timeline auto-scrolls to newest unless user scrolled up; jump-to-latest button appears when scrolled away _Defect fix_
   - [x] 7.4 "sim clock ×12" label next to Freezer 07 title populated from `device.time_scale` _Defect fix_
   - [x] 7.5 390 px mobile: room timeline first (composer sticky at viewport bottom), device + proposals below, stitches at bottom _Defect fix_
+- [x] 8. Live-test defect fixes (post-deploy)
+  - [x] 8.1 `ensureRoom` race: INSERT OR IGNORE + runMeta to detect actual insert; seed greeting only once; concurrent test _Defect fix_
+  - [x] 8.2 Sensor event timestamps: wall-clock `ts`, simulated time in `data.time` / `data.sim_t`; absolute bt>2020 keeps its epoch _Defect fix_
+  - [x] 8.3 `renderSensorGroupData` sensor group row: key by URN suffix after last ':' so 'urn:dev:freezer-07:freezer.temp' → 'freezer.temp' _Defect fix_
+  - [x] 8.4 `rules.js` anomaly bodies: human-readable text ("Freezer 07 temperature -69.5 °C crossed the warn threshold (-70 °C)"); machine fields in `data` _Defect fix_

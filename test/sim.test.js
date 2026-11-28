@@ -236,6 +236,42 @@ test('rules: anomaly events validate against RoomEvent schema', () => {
   }
 });
 
+// ---- rules: human-readable anomaly bodies ----
+
+test('rules: temp anomaly body is human-readable', () => {
+  const alarms = {};
+  const anom = detectAnomalies([makeSignal('urn:dev:freezer-07:freezer.temp', -69.5)], alarms, ROOM);
+  assert.equal(anom.length, 1);
+  assert.match(anom[0].body, /^Freezer 07 temperature -69\.5 °C crossed the warn threshold \(-70 °C\)$/);
+  // Machine fields stay in data
+  assert.equal(anom[0].data.sensor, 'urn:dev:freezer-07:freezer.temp');
+  assert.equal(anom[0].data.severity, 'warn');
+  assert.equal(anom[0].data.value, -69.5);
+});
+
+test('rules: temp critical anomaly body names the critical threshold', () => {
+  const alarms = {};
+  const anom = detectAnomalies([makeSignal('freezer.temp', -55)], alarms, ROOM);
+  const crit = anom.find((a) => a.data.severity === 'critical');
+  assert.ok(crit, 'critical anomaly should fire');
+  assert.match(crit.body, /-60 °C/);
+});
+
+test('rules: door anomaly body is human-readable', () => {
+  const alarms = {};
+  detectAnomalies([makeSignal('door.open', 1)], alarms, ROOM, 0);
+  const fired = detectAnomalies([makeSignal('door.open', 1)], alarms, ROOM, 60);
+  assert.equal(fired.length, 1);
+  assert.equal(fired[0].body, 'Freezer 07 door has been open for over 60 s');
+});
+
+test('rules: compressor load anomaly body is human-readable', () => {
+  const alarms = {};
+  const anom = detectAnomalies([makeSignal('compressor.load', 0.99)], alarms, ROOM);
+  assert.equal(anom.length, 1);
+  assert.match(anom[0].body, /^Freezer 07 compressor load 99% crossed the warn threshold \(98%\)$/);
+});
+
 // ---- property tests ----
 
 test('property: recovery monotonicity – close_door + boost from warm state cools continuously', () => {
