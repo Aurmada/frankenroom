@@ -1021,8 +1021,12 @@ footer a:hover, footer a:focus-visible {
   #room-panel {
     /* Header is ~60 px; the room fills the rest of the first screen so the
        composer lands exactly at the viewport bottom. */
-    min-height: calc(100dvh - 62px);
+    height: calc(78dvh - 62px);
+    min-height: 420px;
+    display: flex;
+    flex-direction: column;
   }
+  #room-panel #timeline { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 
   #stitches-panel {
     border-right: none;
@@ -1038,8 +1042,8 @@ footer a:hover, footer a:focus-visible {
 
   /* Composer always visible at the bottom on narrow screens */
   #composer {
-    position: sticky;
-    bottom: 0;
+    position: static;
+    flex-shrink: 0;
     background: var(--bg);
     z-index: 20;
     padding-bottom: max(14px, env(safe-area-inset-bottom));
@@ -1048,7 +1052,8 @@ footer a:hover, footer a:focus-visible {
 }
 
 /* 490 px and below (390 px phones): room timeline first, then device and
-   proposals, then the stitches reference; composer sticky at the bottom. */
+   proposals, then the stitches reference; composer at the bottom of the room card;
+   the freezer card peeks below the first screen. */
 @media (max-width: 490px) {
   #room-panel     { order: 1; }
   #right-panel    { order: 2; }
