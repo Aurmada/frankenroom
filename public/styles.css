@@ -1107,3 +1107,4 @@ footer a:hover, footer a:focus-visible {
 }
 
 .jump-to-latest[hidden] { display: none; }
+.device-stat[hidden] { display: none; }
